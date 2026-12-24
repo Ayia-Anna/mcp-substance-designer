@@ -1,0 +1,21 @@
+{
+  "_comment": "Antigravity Streamable HTTP MCP configuration example. Note: stdio (mcp_config.example.json) is recommended for local workstations. Loopback plaintext http://127.0.0.1 requires verifying your Antigravity client version permits local HTTP; Antigravity accepts 'url' (or legacy 'serverUrl'). Never reuse the Designer plugin IPC token.",
+  "mcpServers": {
+    "substance_designer": {
+      "url": "http://127.0.0.1:8765/mcp",
+      "headers": {
+        "Authorization": "Bearer ${SD_MCP_HTTP_TOKEN}"
+      },
+      "enabledTools": [
+        "sd_list_instances",
+        "sd_get_status",
+        "sd_get_operation_status",
+        "sd_get_selection",
+        "sd_list_packages",
+        "sd_get_graph_summary",
+        "sd_list_recipes",
+        "sd_get_recipe"
+      ]
+    }
+  }
+}

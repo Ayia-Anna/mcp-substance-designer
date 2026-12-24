@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "substance_designer": {
+      "command": "sd-mcp-server",
+      "args": [
+        "--transport",
+        "stdio",
+        "--toolsets",
+        "inspect,authoring,vision,publishing,advanced"
+      ],
+      "env": {
+        "SD_MCP_LOG_LEVEL": "INFO",
+        "SD_MCP_PREVIEW_SIZE": "512"
+      },
+      "enabledTools": [
+        "sd_list_instances",
+        "sd_get_status",
+        "sd_get_operation_status",
+        "sd_get_selection",
+        "sd_list_packages",
+        "sd_get_graph_summary",
+        "sd_list_recipes",
+        "sd_get_recipe"
+      ]
+    }
+  }
+}

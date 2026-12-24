@@ -1,0 +1,32 @@
+<!-- Generated from knowledge/ (digest: 6d9062c31277) by scripts/sync_knowledge.py. Do not edit directly. -->
+
+# Substance 3D Designer MCP & API Conventions
+
+## 1. Node Identity & Schema Verification
+
+- **Atomic nodes**: `sbs::compositing::<id>` (e.g. `sbs::compositing::blend`, `sbs::compositing::uniform`, `sbs::compositing::output`).
+- **Library nodes**: Always use the disambiguated URI `library://<alias>/<rel_pkg.sbs>#<graph_id>` (e.g. `library://builtin/pattern_tile_generator.sbs#tile_generator`, never an ambiguous bare graph name).
+- Always run `sd_search_nodes` + `sd_inspect_node_schema` before referencing pins or parameters; identifiers are case-sensitive (`Samples`, `Intensity`, `Source`, `Effect`).
+
+## 2. Strict Revisions, Idempotency & Recovery
+
+- Every write on an existing graph or package requires `expected_revision` from `sd_get_graph_summary` / `sd_list_packages`.
+- If a write returns `STALE_TARGET`, refresh the summary to preserve manual or concurrent edits and re-plan.
+- If a write returns `OUTCOME_UNKNOWN` or disconnects mid-flight, **never blindly retry** — call `sd_get_operation_status(instance_id, operation_id)` first.
+- Use `sd_disconnect_nodes(mode="single", ...)` by default; only pass `mode="all"` when intentionally clearing every edge on a pin.
+
+## Recipe workflow
+
+- Search with `sd_list_recipes(query="风格化 发光")` or a short English query. Space-separated terms must all match. Use `category="stylized"` for the core illustration set and `query="stylized"` to include effects.
+- Start with the default compact list (5 results). Follow `next_offset` only when needed. Use `sd_get_recipe(recipe_id=..., detail="summary")` for control keys, defaults, allowed ranges and output pins.
+- Request `sd_get_recipe(recipe_id=..., thumbnail=true)` only for visual selection. It returns one offline grayscale sample plus compact metadata. Check the port and sample height. Custom edits need a live preview.
+- For 2–8 parts, preflight `sd_compose_recipes(recipes=["brick_wall_height","surface_dirt_cavity_mask","moss_patch_clusters"], graph_id=..., expected_revision=..., dry_run=true)`. Order sources first. Read summary inputs, check links and independent parts. Resolve ambiguous inputs with e.g. `links={"r3.height":"r1.height"}`. Commit once with a unique operation ID and unchanged revision.
+- For a standard recipe, refresh the builtin catalog if needed and call `sd_apply_recipe(recipe_id=..., graph_id=..., expected_revision=..., overrides={"brick_tiles.x_amount": 6}, dry_run=true)` using only controls declared by that recipe. Omit overrides for defaults. Inspect the plan before committing with the same revision, `dry_run=false` and a unique operation ID. The returned `outputs` map contains existing-node endpoints for later batches.
+- Request `detail="full"` only for custom wiring or topology. Pass the fields inside `batch_dsl` to `sd_build_graph_batch`, first in dry-run mode. Rename duplicate refs and replace placeholder inputs when combining graphs. An inspect-only client must stop before authoring.
+- Palette and emission masks are grayscale. Choose colors and emission strength downstream. Preview the intended output, inspect seams and contrast, then tune. See `knowledge/material-recipes/README.md` in the source checkout for the preview sheet.
+
+## 3. `$outputsize`, Annotations, and Function-Only Properties
+
+- `$outputsize` always requires `{"mode": "absolute" | "relative_to_parent" | "relative_to_input", "value": [w, h]}`. Absolute axes must be powers of 2 `<= 4096` and are automatically encoded to log2 `int2`.
+- Output node `identifier`, `label`, `group`, and `usages` belong to `annotations`, not `params`.
+- Properties with `function_only=true` or `has_function_graph=true` reject constant overwrites (`FUNCTION_ONLY`).

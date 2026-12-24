@@ -1,0 +1,23 @@
+# Codex CLI / App Streamable HTTP configuration example for Substance 3D Designer MCP
+#
+# 1. Generate a strong independent bearer token (do NOT reuse ~/.sd_mcp/instances.json tokens):
+#      $env:SD_MCP_HTTP_TOKEN = python -c "import secrets; print(secrets.token_hex(32))"
+# 2. Start the local Streamable HTTP server (loopback only, sd_execute_python is always disabled over HTTP):
+#      sd-mcp-server --transport streamable-http --http-host 127.0.0.1 --http-port 8765 --http-token-env SD_MCP_HTTP_TOKEN
+# 3. Copy the block below into ~/.codex/config.toml (keep SD_MCP_HTTP_TOKEN exported in your Codex environment).
+
+[mcp_servers.substance_designer]
+url = "http://127.0.0.1:8765/mcp"
+bearer_token_env_var = "SD_MCP_HTTP_TOKEN"
+startup_timeout_sec = 20
+tool_timeout_sec = 180
+enabled_tools = [
+  "sd_list_instances",
+  "sd_get_status",
+  "sd_get_operation_status",
+  "sd_get_selection",
+  "sd_list_packages",
+  "sd_get_graph_summary",
+  "sd_list_recipes",
+  "sd_get_recipe"
+]

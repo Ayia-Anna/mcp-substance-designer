@@ -1,0 +1,2136 @@
+{
+  "schema_version": "1.3",
+  "license": "MIT",
+  "copyright": "Ayianna",
+  "verified_designer_version": "15.1.3",
+  "note": "Preflight all recipes with sd_build_graph_batch (always run dry_run=true first). Library recipes require sd_refresh_node_catalog on Designer 15.1.3+ to verify pin/param schemas.",
+  "recipes": [
+    {
+      "id": "pbr_height_to_maps",
+      "aliases": ["高度转贴图", "法线", "粗糙度", "基础色"],
+      "title": "Atomic PBR Height-to-Maps Starter",
+      "category": "pbr_utility",
+      "difficulty": "starter",
+      "tags": ["pbr", "atomic", "height", "normal", "roughness", "basecolor", "starter"],
+      "uses_library_nodes": false,
+      "description": "100% atomic-node subgraph that converts a grayscale height base into Normal, remapped Roughness, and Gradient Map BaseColor. Works even before refreshing the builtin library catalog.",
+      "tunable_parameters": [
+        {"node_ref": "normal_from_height", "param": "intensity", "role": "Normal strength", "suggested_range": [0.5, 8.0]},
+        {"node_ref": "normal_from_height", "param": "normalformat", "role": "0=DirectX (UE), 1=OpenGL (Unity/Blender)", "suggested_range": [0, 1]},
+        {"node_ref": "roughness_levels", "param": "leveloutlow", "role": "Minimum roughness floor", "suggested_range": [0.15, 0.65]},
+        {"node_ref": "roughness_levels", "param": "levelouthigh", "role": "Maximum roughness ceiling", "suggested_range": [0.55, 0.95]}
+      ],
+      "inputs": {"height": {"pin": "height_levels.input1", "replace": "height_seed"}},
+      "outputs": {"height": "height_levels.unique_filter_output", "normal": "normal_from_height.unique_filter_output", "roughness": "roughness_levels.unique_filter_output", "basecolor": "basecolor_gradient.unique_filter_output"},
+      "recommended_wiring": {
+        "height_in": "Replace height_seed with any height recipe output connected to height_levels.input1",
+        "height_out": "height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput",
+        "normal_out": "normal_from_height.unique_filter_output -> existing:<normal_output>.inputNodeOutput",
+        "roughness_out": "roughness_levels.unique_filter_output -> existing:<roughness_output>.inputNodeOutput",
+        "basecolor_out": "basecolor_gradient.unique_filter_output -> existing:<basecolor_output>.inputNodeOutput"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Atomic PBR Height-to-Maps",
+        "auto_layout": true,
+        "frame": {
+          "title": "PBR Height -> Maps",
+          "color": [0.18, 0.34, 0.48, 0.35],
+          "description": "Atomic height remapping, tangent-space normal, roughness remap, and basecolor gradient."
+        },
+        "nodes": [
+          {
+            "ref": "height_seed",
+            "type": "sbs::compositing::uniform",
+            "params": {"colorswitch": false, "outputcolor": [0.5, 0.5, 0.5, 1.0]}
+          },
+          {
+            "ref": "height_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.1, "levelinhigh": 0.9, "leveloutlow": 0.05, "levelouthigh": 0.95}
+          },
+          {
+            "ref": "normal_from_height",
+            "type": "sbs::compositing::normal",
+            "params": {"intensity": 2.0, "normalformat": 0}
+          },
+          {
+            "ref": "roughness_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.0, "levelinhigh": 1.0, "leveloutlow": 0.35, "levelouthigh": 0.78}
+          },
+          {
+            "ref": "basecolor_gradient",
+            "type": "sbs::compositing::gradient",
+            "params": {}
+          }
+        ],
+        "connections": [
+          {"from": "height_seed.unique_filter_output", "to": "height_levels.input1"},
+          {"from": "height_levels.unique_filter_output", "to": "normal_from_height.input1"},
+          {"from": "height_levels.unique_filter_output", "to": "roughness_levels.input1"},
+          {"from": "height_levels.unique_filter_output", "to": "basecolor_gradient.input1"}
+        ]
+      }
+    },
+    {
+      "id": "pbr_height_to_ao_curvature",
+      "aliases": ["高度转环境光遮蔽", "法线", "曲率"],
+      "title": "Height to Normal, HBAO & Curvature Smooth Pack",
+      "category": "pbr_utility",
+      "difficulty": "starter",
+      "tags": ["pbr", "normal", "ao", "hbao", "curvature", "utility", "masks"],
+      "uses_library_nodes": true,
+      "description": "Standard community derivation hub that turns a grayscale height map into Tangent Normal, Horizon-Based Ambient Occlusion (HBAO), and Curvature Smooth (curvature/convexity/concavity) for downstream BaseColor, Roughness, and Weathering.",
+      "tunable_parameters": [
+        {"node_ref": "hub_normal", "param": "intensity", "role": "Tangent normal intensity", "suggested_range": [1.0, 8.0]},
+        {"node_ref": "hub_hbao", "param": "height_depth", "role": "AO shadow depth", "suggested_range": [0.02, 0.2]},
+        {"node_ref": "hub_hbao", "param": "radius", "role": "AO sampling radius", "suggested_range": [0.05, 0.35]},
+        {"node_ref": "hub_curvature", "param": "radius", "role": "Curvature bevel width", "suggested_range": [0.15, 1.0]}
+      ],
+      "inputs": {"height": {"pin": "hub_height_in.input1", "required": true}},
+      "outputs": {"normal": "hub_normal.unique_filter_output", "ao": "hub_hbao.output", "curvature": "hub_curvature.curvature", "convexity": "hub_curvature.convexity", "concavity": "hub_curvature.concavity"},
+      "recommended_wiring": {
+        "height_in": "Replace hub_height_in with an existing height node connected to hub_normal.input1 and hub_hbao.input",
+        "normal_out": "hub_normal.unique_filter_output -> existing:<normal_output>.inputNodeOutput",
+        "ao_out": "hub_hbao.output -> existing:<ao_output>.inputNodeOutput",
+        "curvature_out": "hub_curvature.curvature -> signed curvature",
+        "convexity_out": "hub_curvature.convexity -> edge accents",
+        "concavity_out": "hub_curvature.concavity -> cavity shading"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: PBR Height to Normal/HBAO/Curvature",
+        "auto_layout": true,
+        "frame": {
+          "title": "Height -> Normal / AO / Curvature",
+          "color": [0.16, 0.42, 0.44, 0.35],
+          "description": "Shared PBR geometry-map derivation hub for downstream texturing and weathering."
+        },
+        "nodes": [
+          {
+            "ref": "hub_height_in",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.0, "levelinhigh": 1.0, "leveloutlow": 0.0, "levelouthigh": 1.0}
+          },
+          {
+            "ref": "hub_normal",
+            "type": "sbs::compositing::normal",
+            "params": {"intensity": 3.0, "normalformat": 0}
+          },
+          {
+            "ref": "hub_hbao",
+            "type": "library://builtin/hbao_2.sbs#hbao",
+            "params": {"height_depth": 0.08, "radius": 0.18, "samples": 16}
+          },
+          {
+            "ref": "hub_curvature",
+            "type": "library://builtin/curvature_smooth_v2.sbs#curvature_smooth_v2",
+            "params": {"radius": 0.4, "normal_format": 0}
+          }
+        ],
+        "connections": [
+          {"from": "hub_height_in.unique_filter_output", "to": "hub_normal.input1"},
+          {"from": "hub_height_in.unique_filter_output", "to": "hub_hbao.input"},
+          {"from": "hub_normal.unique_filter_output", "to": "hub_curvature.input"}
+        ]
+      }
+    },
+    {
+      "id": "surface_dirt_cavity_mask",
+      "aliases": ["缝隙积灰", "污垢", "脏迹", "遮罩"],
+      "title": "Cavity Dirt & Dust Accumulation Mask",
+      "category": "pbr_utility",
+      "difficulty": "intermediate",
+      "tags": ["dirt", "cavity", "weathering", "mask", "ao", "curvature", "grunge"],
+      "uses_library_nodes": true,
+      "description": "Builds a realistic crevice dirt and dust mask from HBAO and Curvature Smooth using MG Dirt and Histogram Scan, ready to darken BaseColor and raise Roughness inside recesses.",
+      "tunable_parameters": [
+        {"node_ref": "dirt_gen", "param": "dirt_level", "role": "Overall dirt coverage", "suggested_range": [0.15, 0.85]},
+        {"node_ref": "dirt_gen", "param": "dirt_contrast", "role": "Dirt edge sharpness", "suggested_range": [0.2, 0.9]},
+        {"node_ref": "dirt_gen", "param": "grunge_amount", "role": "Organic grunge breakup", "suggested_range": [0.2, 0.9]},
+        {"node_ref": "dirt_scan", "param": "Position", "role": "Final mask threshold", "suggested_range": [0.25, 0.75]}
+      ],
+      "inputs": {"height": {"pin": "dirt_height_in.input1", "required": true}},
+      "outputs": {"dirt_mask": "dirt_scan.Output"},
+      "recommended_wiring": {
+        "height_in": "Connect existing height output to dirt_height_in.input1",
+        "dirt_mask_out": "dirt_scan.Output -> Blend opacity for crevice dirt color and matte roughness"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Surface Dirt Cavity Mask",
+        "auto_layout": true,
+        "frame": {
+          "title": "Cavity Dirt Mask",
+          "color": [0.38, 0.30, 0.20, 0.35],
+          "description": "Derives HBAO + Curvature -> MG Dirt -> Histogram Scan cavity accumulation mask."
+        },
+        "nodes": [
+          {
+            "ref": "dirt_height_in",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.0, "levelinhigh": 1.0, "leveloutlow": 0.0, "levelouthigh": 1.0}
+          },
+          {
+            "ref": "dirt_normal",
+            "type": "sbs::compositing::normal",
+            "params": {"intensity": 3.0, "normalformat": 0}
+          },
+          {
+            "ref": "dirt_ao",
+            "type": "library://builtin/hbao_2.sbs#hbao",
+            "params": {"height_depth": 0.1, "radius": 0.2, "samples": 16}
+          },
+          {
+            "ref": "dirt_curv",
+            "type": "library://builtin/curvature_smooth_v2.sbs#curvature_smooth_v2",
+            "params": {"radius": 0.45, "normal_format": 0}
+          },
+          {
+            "ref": "dirt_gen",
+            "type": "library://builtin/mg_dirt.sbs#mg_dirt",
+            "params": {"dirt_level": 0.45, "dirt_contrast": 0.5, "grunge_amount": 0.6}
+          },
+          {
+            "ref": "dirt_scan",
+            "type": "library://builtin/histogram_scan.sbs#histogram_scan",
+            "params": {"Position": 0.48, "Contrast": 0.55}
+          }
+        ],
+        "connections": [
+          {"from": "dirt_height_in.unique_filter_output", "to": "dirt_normal.input1"},
+          {"from": "dirt_height_in.unique_filter_output", "to": "dirt_ao.input"},
+          {"from": "dirt_normal.unique_filter_output", "to": "dirt_curv.input"},
+          {"from": "dirt_ao.output", "to": "dirt_gen.ambient_occlusion"},
+          {"from": "dirt_curv.curvature", "to": "dirt_gen.curvature"},
+          {"from": "dirt_gen.mask", "to": "dirt_scan.Input_1"}
+        ]
+      }
+    },
+    {
+      "id": "brick_wall_height",
+      "aliases": ["红砖墙", "砖石", "砖块"],
+      "title": "Weathered Brick Wall Height & Normal",
+      "category": "masonry",
+      "difficulty": "starter",
+      "tags": ["brick", "masonry", "wall", "height", "slope_blur", "bevel"],
+      "uses_library_nodes": true,
+      "description": "Procedural brick masonry height chain using Tile Generator, Clouds 2 weathering, Slope Blur edge chipping, and Bevel height/normal outputs.",
+      "tunable_parameters": [
+        {"node_ref": "brick_tiles", "param": "x_amount", "role": "Brick columns", "suggested_range": [2, 12]},
+        {"node_ref": "brick_tiles", "param": "y_amount", "role": "Brick rows", "suggested_range": [4, 24]},
+        {"node_ref": "chip_slope", "param": "Intensity", "role": "Edge chipping erosion", "suggested_range": [0.05, 0.45]},
+        {"node_ref": "brick_bevel", "param": "distance", "role": "Mortar recess width", "suggested_range": [0.01, 0.08]}
+      ],
+      "outputs": {"height": "brick_height_levels.unique_filter_output", "normal": "brick_bevel.normal"},
+      "recommended_wiring": {
+        "height_out": "brick_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput",
+        "normal_out": "brick_bevel.normal -> existing:<normal_output>.inputNodeOutput"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Brick Wall Height",
+        "auto_layout": true,
+        "frame": {
+          "title": "Brick Wall Height",
+          "color": [0.52, 0.25, 0.20, 0.35],
+          "description": "Macro brick tiling + clouds surface micro-detail + slope blur edge chipping + bevel."
+        },
+        "nodes": [
+          {
+            "ref": "brick_tiles",
+            "type": "library://builtin/pattern_tile_generator.sbs#tile_generator",
+            "params": {"x_amount": 4, "y_amount": 8}
+          },
+          {
+            "ref": "weather_clouds",
+            "type": "library://builtin/noise_clouds_2_v2.sbs#clouds_2",
+            "params": {"scale": 2}
+          },
+          {
+            "ref": "chip_slope",
+            "type": "library://builtin/slope_blur.sbs#slope_blur_grayscale_2",
+            "params": {"Samples": 16, "Intensity": 0.18, "mode": 6}
+          },
+          {
+            "ref": "brick_bevel",
+            "type": "library://builtin/bevel.sbs#bevel",
+            "params": {"distance": 0.03, "smoothing": 0.25}
+          },
+          {
+            "ref": "surface_blend",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 1, "opacity_value": 0.18}
+          },
+          {
+            "ref": "brick_height_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.05, "levelinhigh": 0.95, "leveloutlow": 0.05, "levelouthigh": 0.95}
+          }
+        ],
+        "connections": [
+          {"from": "brick_tiles.output", "to": "chip_slope.Source"},
+          {"from": "weather_clouds.output", "to": "chip_slope.Effect"},
+          {"from": "chip_slope.Slope_Blur", "to": "brick_bevel.input"},
+          {"from": "weather_clouds.output", "to": "surface_blend.source"},
+          {"from": "brick_bevel.height", "to": "surface_blend.destination"},
+          {"from": "surface_blend.unique_filter_output", "to": "brick_height_levels.input1"}
+        ]
+      }
+    },
+    {
+      "id": "cobblestone_paving_height",
+      "aliases": ["鹅卵石", "石板路", "铺地"],
+      "title": "Cobblestone Paving with Flood Fill Slopes",
+      "category": "masonry",
+      "difficulty": "advanced",
+      "tags": ["cobblestone", "stone", "paving", "masonry", "flood_fill", "height"],
+      "uses_library_nodes": true,
+      "description": "Classic Substance Designer Voronoi cobblestone workflow: Cells 1 -> Edge Detect -> Flood Fill -> Random Height & Per-Stone Slope Gradient -> Bevel + Clouds surface wear.",
+      "tunable_parameters": [
+        {"node_ref": "cobble_cells", "param": "scale", "role": "Stone count / density", "suggested_range": [4, 16]},
+        {"node_ref": "cobble_edges", "param": "edge_width", "role": "Grout gap width", "suggested_range": [1.0, 4.0]},
+        {"node_ref": "cobble_edges", "param": "edge_roundness", "role": "Corner rounding", "suggested_range": [1.0, 5.0]},
+        {"node_ref": "cobble_bevel", "param": "distance", "role": "Stone dome bevel", "suggested_range": [0.02, 0.1]}
+      ],
+      "outputs": {"height": "cobble_height_levels.unique_filter_output", "id_mask": "cobble_rand_gray.output"},
+      "recommended_wiring": {
+        "height_out": "cobble_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput",
+        "id_mask_out": "cobble_rand_gray.output -> BaseColor per-stone value/hue variation"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Cobblestone Paving Height",
+        "auto_layout": true,
+        "frame": {
+          "title": "Cobblestone Paving Height",
+          "color": [0.44, 0.36, 0.30, 0.35],
+          "description": "Cells 1 + Edge Detect + Flood Fill per-stone height & tilt gradients + Bevel + surface grain."
+        },
+        "nodes": [
+          {
+            "ref": "cobble_cells",
+            "type": "library://builtin/noise_cells_1_v2.sbs#cells_1",
+            "params": {"scale": 8}
+          },
+          {
+            "ref": "cobble_edges",
+            "type": "library://builtin/edge_detect.sbs#edge_detect",
+            "params": {"edge_width": 2.0, "edge_roundness": 2.5}
+          },
+          {
+            "ref": "cobble_ff",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill",
+            "params": {}
+          },
+          {
+            "ref": "cobble_rand_gray",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_random_grayscale",
+            "params": {}
+          },
+          {
+            "ref": "cobble_tilt",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_gradient_2",
+            "params": {"angle_variation": 1.0}
+          },
+          {
+            "ref": "cobble_bevel",
+            "type": "library://builtin/bevel.sbs#bevel",
+            "params": {"distance": 0.04, "smoothing": 0.35}
+          },
+          {
+            "ref": "cobble_tilt_blend",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacity_value": 0.35}
+          },
+          {
+            "ref": "cobble_height_var",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacity_value": 0.4}
+          },
+          {
+            "ref": "cobble_grit",
+            "type": "library://builtin/noise_clouds_2_v2.sbs#clouds_2",
+            "params": {"scale": 3}
+          },
+          {
+            "ref": "cobble_detail_blend",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 1, "opacity_value": 0.14}
+          },
+          {
+            "ref": "cobble_height_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.05, "levelinhigh": 0.95, "leveloutlow": 0.05, "levelouthigh": 0.95}
+          }
+        ],
+        "connections": [
+          {"from": "cobble_cells.output", "to": "cobble_edges.input"},
+          {"from": "cobble_edges.output", "to": "cobble_ff.mask"},
+          {"from": "cobble_ff.output", "to": "cobble_rand_gray.input"},
+          {"from": "cobble_ff.output", "to": "cobble_tilt.input"},
+          {"from": "cobble_edges.output", "to": "cobble_bevel.input"},
+          {"from": "cobble_tilt.output", "to": "cobble_tilt_blend.source"},
+          {"from": "cobble_bevel.height", "to": "cobble_tilt_blend.destination"},
+          {"from": "cobble_rand_gray.output", "to": "cobble_height_var.source"},
+          {"from": "cobble_tilt_blend.unique_filter_output", "to": "cobble_height_var.destination"},
+          {"from": "cobble_grit.output", "to": "cobble_detail_blend.source"},
+          {"from": "cobble_height_var.unique_filter_output", "to": "cobble_detail_blend.destination"},
+          {"from": "cobble_detail_blend.unique_filter_output", "to": "cobble_height_levels.input1"}
+        ]
+      }
+    },
+    {
+      "id": "stone_wall_blocks_height",
+      "aliases": ["石墙", "砌块", "砖石"],
+      "title": "Ashlar Cut Stone Wall Blocks",
+      "category": "masonry",
+      "difficulty": "intermediate",
+      "tags": ["stone", "wall", "blocks", "ashlar", "masonry", "flood_fill", "height"],
+      "uses_library_nodes": true,
+      "description": "Irregular rectangular cut-stone wall blocks built with Tile Random 2 native Flood Fill output, per-block height & face tilt variation, and Slope Blur stone chipping.",
+      "tunable_parameters": [
+        {"node_ref": "stone_blocks", "param": "amount_x", "role": "Horizontal block divisions", "suggested_range": [3, 10]},
+        {"node_ref": "stone_blocks", "param": "amount_y", "role": "Vertical stone courses", "suggested_range": [5, 16]},
+        {"node_ref": "stone_blocks", "param": "interstice_thickness", "role": "Mortar joint thickness", "suggested_range": [0.02, 0.15]},
+        {"node_ref": "stone_erosion", "param": "Intensity", "role": "Edge weathering intensity", "suggested_range": [0.08, 0.45]}
+      ],
+      "outputs": {"height": "stone_height_levels.unique_filter_output", "block_id": "stone_rand_gray.output"},
+      "recommended_wiring": {
+        "height_out": "stone_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput",
+        "block_id_out": "stone_rand_gray.output -> per-block albedo color variation"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Stone Wall Blocks Height",
+        "auto_layout": true,
+        "frame": {
+          "title": "Ashlar Stone Wall Blocks",
+          "color": [0.42, 0.40, 0.36, 0.35],
+          "description": "Tile Random 2 native flood fill -> per-block tilt/depth + Slope Blur chiseled rock relief."
+        },
+        "nodes": [
+          {
+            "ref": "stone_blocks",
+            "type": "library://builtin/pattern_tile_random_2.sbs#tile_random_2",
+            "params": {"amount_x": 5, "amount_y": 8, "interstice_thickness": 0.06}
+          },
+          {
+            "ref": "stone_rand_gray",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_random_grayscale",
+            "params": {}
+          },
+          {
+            "ref": "stone_tilt",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_gradient_2",
+            "params": {"angle_variation": 0.85}
+          },
+          {
+            "ref": "stone_clouds",
+            "type": "library://builtin/noise_clouds_2_v2.sbs#clouds_2",
+            "params": {"scale": 2}
+          },
+          {
+            "ref": "stone_erosion",
+            "type": "library://builtin/slope_blur.sbs#slope_blur_grayscale_2",
+            "params": {"Samples": 16, "Intensity": 0.22, "mode": 6}
+          },
+          {
+            "ref": "stone_tilt_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacity_value": 0.3}
+          },
+          {
+            "ref": "stone_rand_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacity_value": 0.35}
+          },
+          {
+            "ref": "stone_height_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.05, "levelinhigh": 0.95, "leveloutlow": 0.05, "levelouthigh": 0.95}
+          }
+        ],
+        "connections": [
+          {"from": "stone_blocks.flood_fill_data1", "to": "stone_rand_gray.input"},
+          {"from": "stone_blocks.flood_fill_data1", "to": "stone_tilt.input"},
+          {"from": "stone_blocks.output", "to": "stone_erosion.Source"},
+          {"from": "stone_clouds.output", "to": "stone_erosion.Effect"},
+          {"from": "stone_tilt.output", "to": "stone_tilt_mix.source"},
+          {"from": "stone_erosion.Slope_Blur", "to": "stone_tilt_mix.destination"},
+          {"from": "stone_rand_gray.output", "to": "stone_rand_mix.source"},
+          {"from": "stone_tilt_mix.unique_filter_output", "to": "stone_rand_mix.destination"},
+          {"from": "stone_rand_mix.unique_filter_output", "to": "stone_height_levels.input1"}
+        ]
+      }
+    },
+    {
+      "id": "wood_planks_height",
+      "aliases": ["木纹", "木板", "地板"],
+      "title": "Wood Planks Grain & Height",
+      "category": "wood",
+      "difficulty": "starter",
+      "tags": ["wood", "planks", "grain", "anisotropic", "height", "floor"],
+      "uses_library_nodes": true,
+      "description": "Directional wood grain generated with Anisotropic Noise, warped by Perlin Noise, and blended onto Tile Generator plank layout.",
+      "tunable_parameters": [
+        {"node_ref": "plank_tiles", "param": "x_amount", "role": "Plank columns", "suggested_range": [1, 4]},
+        {"node_ref": "plank_tiles", "param": "y_amount", "role": "Plank rows", "suggested_range": [6, 16]},
+        {"node_ref": "warped_grain", "param": "intensity", "role": "Wood knot/grain waviness", "suggested_range": [4.0, 28.0]},
+        {"node_ref": "plank_grain_blend", "param": "opacity_value", "role": "Grain relief depth", "suggested_range": [0.1, 0.45]}
+      ],
+      "outputs": {"height": "plank_height_levels.unique_filter_output", "grain": "warped_grain.unique_filter_output"},
+      "recommended_wiring": {
+        "height_out": "plank_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput",
+        "grain_out": "warped_grain.unique_filter_output -> Gradient Map BaseColor wood fibers"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Wood Planks Height",
+        "auto_layout": true,
+        "frame": {
+          "title": "Wood Planks Height",
+          "color": [0.46, 0.32, 0.18, 0.35],
+          "description": "Plank tiling modulated with directional warped anisotropic wood fibers."
+        },
+        "nodes": [
+          {
+            "ref": "plank_tiles",
+            "type": "library://builtin/pattern_tile_generator.sbs#tile_generator",
+            "params": {"x_amount": 2, "y_amount": 10}
+          },
+          {
+            "ref": "wood_fibers",
+            "type": "library://builtin/noise_anisotropic_noise_v2.sbs#anisotropic_noise_v2",
+            "params": {"X_Amount": 4, "Y_Amount": 64}
+          },
+          {
+            "ref": "grain_warp_noise",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 6}
+          },
+          {
+            "ref": "warped_grain",
+            "type": "sbs::compositing::directionalwarp",
+            "params": {"intensity": 12.0, "warpangle": 0.0}
+          },
+          {
+            "ref": "plank_grain_blend",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 1, "opacity_value": 0.25}
+          },
+          {
+            "ref": "plank_height_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.05, "levelinhigh": 0.95, "leveloutlow": 0.08, "levelouthigh": 0.92}
+          }
+        ],
+        "connections": [
+          {"from": "wood_fibers.output", "to": "warped_grain.input"},
+          {"from": "grain_warp_noise.output", "to": "warped_grain.intensityinput"},
+          {"from": "warped_grain.unique_filter_output", "to": "plank_grain_blend.source"},
+          {"from": "plank_tiles.output", "to": "plank_grain_blend.destination"},
+          {"from": "plank_grain_blend.unique_filter_output", "to": "plank_height_levels.input1"}
+        ]
+      }
+    },
+    {
+      "id": "wood_bark_height",
+      "aliases": ["树皮", "木纹"],
+      "title": "Rough Tree Bark Ridges & Fissures",
+      "category": "wood",
+      "difficulty": "intermediate",
+      "tags": ["wood", "bark", "tree", "organic", "nature", "height"],
+      "uses_library_nodes": true,
+      "description": "Deep vertical tree bark ridges generated from Anisotropic Noise warped with Perlin Noise, carved with Slope Blur against Clouds 2, and sharpened via Highpass Grayscale.",
+      "tunable_parameters": [
+        {"node_ref": "bark_warp", "param": "intensity", "role": "Bark fissure meandering", "suggested_range": [8.0, 32.0]},
+        {"node_ref": "bark_carve", "param": "Intensity", "role": "Flaky bark ridge erosion", "suggested_range": [0.15, 0.55]},
+        {"node_ref": "bark_highpass", "param": "Radius", "role": "Ridge micro-crispness", "suggested_range": [4.0, 20.0]}
+      ],
+      "outputs": {"height": "bark_height_levels.unique_filter_output"},
+      "recommended_wiring": {
+        "height_out": "bark_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Wood Bark Height",
+        "auto_layout": true,
+        "frame": {
+          "title": "Tree Bark Height",
+          "color": [0.34, 0.24, 0.16, 0.35],
+          "description": "Directional warped bark fibers eroded via Slope Blur and accented with Highpass."
+        },
+        "nodes": [
+          {
+            "ref": "bark_fibers",
+            "type": "library://builtin/noise_anisotropic_noise_v2.sbs#anisotropic_noise_v2",
+            "params": {"X_Amount": 12, "Y_Amount": 4}
+          },
+          {
+            "ref": "bark_perlin",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 5}
+          },
+          {
+            "ref": "bark_warp",
+            "type": "sbs::compositing::directionalwarp",
+            "params": {"intensity": 18.0, "warpangle": 0.25}
+          },
+          {
+            "ref": "bark_clouds",
+            "type": "library://builtin/noise_clouds_2_v2.sbs#clouds_2",
+            "params": {"scale": 3}
+          },
+          {
+            "ref": "bark_carve",
+            "type": "library://builtin/slope_blur.sbs#slope_blur_grayscale_2",
+            "params": {"Samples": 16, "Intensity": 0.32, "mode": 6}
+          },
+          {
+            "ref": "bark_highpass",
+            "type": "library://builtin/highpass.sbs#highpass_grayscale",
+            "params": {"Radius": 10.0}
+          },
+          {
+            "ref": "bark_detail_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 1, "opacity_value": 0.35}
+          },
+          {
+            "ref": "bark_height_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.08, "levelinhigh": 0.92, "leveloutlow": 0.05, "levelouthigh": 0.95}
+          }
+        ],
+        "connections": [
+          {"from": "bark_fibers.output", "to": "bark_warp.input"},
+          {"from": "bark_perlin.output", "to": "bark_warp.intensityinput"},
+          {"from": "bark_warp.unique_filter_output", "to": "bark_carve.Source"},
+          {"from": "bark_clouds.output", "to": "bark_carve.Effect"},
+          {"from": "bark_carve.Slope_Blur", "to": "bark_highpass.Source"},
+          {"from": "bark_highpass.Highpass", "to": "bark_detail_mix.source"},
+          {"from": "bark_carve.Slope_Blur", "to": "bark_detail_mix.destination"},
+          {"from": "bark_detail_mix.unique_filter_output", "to": "bark_height_levels.input1"}
+        ]
+      }
+    },
+    {
+      "id": "metal_edge_wear_mask",
+      "aliases": ["金属磨损", "边缘磨损", "掉漆"],
+      "title": "Procedural Metal Edge Wear Mask",
+      "category": "metal",
+      "difficulty": "intermediate",
+      "tags": ["metal", "wear", "curvature", "mask", "weathering", "paint"],
+      "uses_library_nodes": true,
+      "description": "Extracts convex edge masks from a Normal map using Curvature Smooth v2, broken up organically with Clouds 2 grunge.",
+      "tunable_parameters": [
+        {"node_ref": "wear_curvature", "param": "radius", "role": "Edge wear thickness", "suggested_range": [0.15, 0.85]},
+        {"node_ref": "wear_multiply", "param": "opacity_value", "role": "Grunge breakup strength", "suggested_range": [0.4, 1.0]},
+        {"node_ref": "wear_mask_levels", "param": "levelinlow", "role": "Edge chip threshold", "suggested_range": [0.0, 0.01]}
+      ],
+      "inputs": {"height": {"pin": "wear_normal.input1", "replace": "wear_seed_cells"}},
+      "outputs": {"wear_mask": "wear_mask_levels.unique_filter_output"},
+      "recommended_wiring": {
+        "input_height": "Connect an existing height node to wear_normal.input1 (or replace wear_seed_cells)",
+        "wear_mask_out": "wear_mask_levels.unique_filter_output -> Blend opacity for painted metal vs bare metal"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Metal Edge Wear Mask",
+        "auto_layout": true,
+        "frame": {
+          "title": "Metal Edge Wear Mask",
+          "color": [0.35, 0.40, 0.46, 0.35],
+          "description": "Normal -> Curvature Smooth convexity multiplied with Clouds grunge to drive paint/metal blend."
+        },
+        "nodes": [
+          {
+            "ref": "wear_seed_cells",
+            "type": "library://builtin/noise_cells_1_v2.sbs#cells_1",
+            "params": {"scale": 6}
+          },
+          {
+            "ref": "wear_normal",
+            "type": "sbs::compositing::normal",
+            "params": {"intensity": 3.0, "normalformat": 0}
+          },
+          {
+            "ref": "wear_curvature",
+            "type": "library://builtin/curvature_smooth_v2.sbs#curvature_smooth_v2",
+            "params": {"radius": 0.5, "normal_format": 0}
+          },
+          {
+            "ref": "wear_breakup",
+            "type": "library://builtin/noise_clouds_2_v2.sbs#clouds_2",
+            "params": {"scale": 3}
+          },
+          {
+            "ref": "wear_multiply",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacity_value": 0.85}
+          },
+          {
+            "ref": "wear_mask_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.002, "levelinhigh": 0.012, "leveloutlow": 0.0, "levelouthigh": 1.0}
+          }
+        ],
+        "connections": [
+          {"from": "wear_seed_cells.output", "to": "wear_normal.input1"},
+          {"from": "wear_normal.unique_filter_output", "to": "wear_curvature.input"},
+          {"from": "wear_breakup.output", "to": "wear_multiply.source"},
+          {"from": "wear_curvature.convexity", "to": "wear_multiply.destination"},
+          {"from": "wear_multiply.unique_filter_output", "to": "wear_mask_levels.input1"}
+        ]
+      }
+    },
+    {
+      "id": "brushed_metal_anisotropy",
+      "aliases": ["拉丝金属", "各向异性"],
+      "title": "Brushed Metal Streaks & Micro-Scratches",
+      "category": "metal",
+      "difficulty": "starter",
+      "tags": ["metal", "brushed", "steel", "aluminum", "scratches", "roughness", "anisotropic"],
+      "uses_library_nodes": true,
+      "description": "Directional brushed-metal surface height and roughness driver built from Anisotropic Noise, Directional Blur, and Fine Scratches Grunge.",
+      "tunable_parameters": [
+        {"node_ref": "brush_blur", "param": "intensity", "role": "Brush streak length", "suggested_range": [4.0, 28.0]},
+        {"node_ref": "brush_blur", "param": "angle", "role": "Brush grain angle", "suggested_range": [0.0, 1.0]},
+        {"node_ref": "brush_scratch_mix", "param": "opacity_value", "role": "Micro-scratch wear intensity", "suggested_range": [0.05, 0.45]},
+        {"node_ref": "brush_roughness_remap", "param": "leveloutlow", "role": "Polished metal roughness floor", "suggested_range": [0.15, 0.35]}
+      ],
+      "outputs": {"height": "brush_height_remap.unique_filter_output", "roughness": "brush_roughness_remap.unique_filter_output"},
+      "recommended_wiring": {
+        "height_out": "brush_height_remap.unique_filter_output -> subtle Normal (intensity 0.3-1.0) & Height",
+        "roughness_out": "brush_roughness_remap.unique_filter_output -> existing:<roughness_output>.inputNodeOutput"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Brushed Metal Anisotropy",
+        "auto_layout": true,
+        "frame": {
+          "title": "Brushed Metal Streaks",
+          "color": [0.32, 0.38, 0.46, 0.35],
+          "description": "Directional brushed streaks + fine surface scratches feeding subtle height and metallic roughness."
+        },
+        "nodes": [
+          {
+            "ref": "brush_noise",
+            "type": "library://builtin/noise_anisotropic_noise_v2.sbs#anisotropic_noise_v2",
+            "params": {"X_Amount": 4, "Y_Amount": 128}
+          },
+          {
+            "ref": "brush_blur",
+            "type": "sbs::compositing::directionalblur",
+            "params": {"intensity": 12.0, "angle": 0.0}
+          },
+          {
+            "ref": "brush_scratches",
+            "type": "library://builtin/grunge_scratches_fine.sbs#grunge_scratches_fine",
+            "params": {"balance": 0.35, "contrast": 0.45, "scratches_amount": 0.5}
+          },
+          {
+            "ref": "brush_scratch_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 1, "opacity_value": 0.2}
+          },
+          {
+            "ref": "brush_height_remap",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.1, "levelinhigh": 0.9, "leveloutlow": 0.35, "levelouthigh": 0.65}
+          },
+          {
+            "ref": "brush_roughness_remap",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.1, "levelinhigh": 0.9, "leveloutlow": 0.2, "levelouthigh": 0.42}
+          }
+        ],
+        "connections": [
+          {"from": "brush_noise.output", "to": "brush_blur.input1"},
+          {"from": "brush_scratches.output", "to": "brush_scratch_mix.source"},
+          {"from": "brush_blur.unique_filter_output", "to": "brush_scratch_mix.destination"},
+          {"from": "brush_scratch_mix.unique_filter_output", "to": "brush_height_remap.input1"},
+          {"from": "brush_scratch_mix.unique_filter_output", "to": "brush_roughness_remap.input1"}
+        ]
+      }
+    },
+    {
+      "id": "metal_rust_patina_mask",
+      "aliases": ["锈蚀", "金属", "铜绿", "铁锈"],
+      "title": "Layered Metal Rust & Oxidation Mask",
+      "category": "metal",
+      "difficulty": "intermediate",
+      "tags": ["metal", "rust", "corrosion", "oxidation", "patina", "mask", "weathering"],
+      "uses_library_nodes": true,
+      "description": "Multi-frequency rust patch and pitting mask combining Clouds 2 blotches, BnW Spots 2 corrosion speckles, and Grunge Rough Dirty through Histogram Scan.",
+      "tunable_parameters": [
+        {"node_ref": "rust_scan", "param": "Position", "role": "Rust spread coverage", "suggested_range": [0.2, 0.8]},
+        {"node_ref": "rust_scan", "param": "Contrast", "role": "Rust boundary sharpness", "suggested_range": [0.35, 0.9]},
+        {"node_ref": "rust_grunge", "param": "balance", "role": "Secondary patina density", "suggested_range": [0.25, 0.75]}
+      ],
+      "outputs": {"rust_mask": "rust_scan.Output", "rust_height": "rust_pitting_mix.unique_filter_output"},
+      "recommended_wiring": {
+        "rust_mask_out": "rust_scan.Output -> Blend opacity separating bare metal (Metallic=1, low Roughness) from oxidized rust (Metallic=0, high Roughness)",
+        "rust_height_out": "rust_pitting_mix.unique_filter_output -> subtle pitted rust height relief"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Metal Rust Patina Mask",
+        "auto_layout": true,
+        "frame": {
+          "title": "Metal Rust & Oxidation Mask",
+          "color": [0.54, 0.28, 0.14, 0.35],
+          "description": "Multi-scale corrosion mask driving Metallic=0, matte Roughness, and rusty orange-brown BaseColor."
+        },
+        "nodes": [
+          {
+            "ref": "rust_macro_clouds",
+            "type": "library://builtin/noise_clouds_2_v2.sbs#clouds_2",
+            "params": {"scale": 2}
+          },
+          {
+            "ref": "rust_spots",
+            "type": "library://builtin/noise_bnw_spots_2_v2.sbs#bnw_spots_2",
+            "params": {"scale": 4}
+          },
+          {
+            "ref": "rust_grunge",
+            "type": "library://builtin/grunge_rough_dirty.sbs#grunge_rough_dirty",
+            "params": {"balance": 0.45, "contrast": 0.4}
+          },
+          {
+            "ref": "rust_base_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacity_value": 0.7}
+          },
+          {
+            "ref": "rust_pitting_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 1, "opacity_value": 0.4}
+          },
+          {
+            "ref": "rust_scan",
+            "type": "library://builtin/histogram_scan.sbs#histogram_scan",
+            "params": {"Position": 0.46, "Contrast": 0.65}
+          }
+        ],
+        "connections": [
+          {"from": "rust_spots.output", "to": "rust_base_mix.source"},
+          {"from": "rust_macro_clouds.output", "to": "rust_base_mix.destination"},
+          {"from": "rust_grunge.output", "to": "rust_pitting_mix.source"},
+          {"from": "rust_base_mix.unique_filter_output", "to": "rust_pitting_mix.destination"},
+          {"from": "rust_pitting_mix.unique_filter_output", "to": "rust_scan.Input_1"}
+        ]
+      }
+    },
+    {
+      "id": "fabric_weave_height",
+      "aliases": ["编织", "织物", "布料"],
+      "title": "Woven Textile Fabric Height",
+      "category": "fabric",
+      "difficulty": "starter",
+      "tags": ["fabric", "cloth", "weave", "textile", "height"],
+      "uses_library_nodes": true,
+      "description": "High-frequency fabric weave pattern gently warped by low-frequency Perlin folds to remove CG uniformity.",
+      "tunable_parameters": [
+        {"node_ref": "weave_gen", "param": "tile_x", "role": "Warp thread count", "suggested_range": [8, 48]},
+        {"node_ref": "weave_gen", "param": "tile_y", "role": "Weft thread count", "suggested_range": [8, 48]},
+        {"node_ref": "weave_gen", "param": "gap", "role": "Gap between threads (scalar sets both axes)", "suggested_range": [0.05, 0.35]},
+        {"node_ref": "warped_weave", "param": "intensity", "role": "Organic cloth tension distortion", "suggested_range": [0.02, 0.2]}
+      ],
+      "outputs": {"height": "fabric_height_levels.unique_filter_output", "warp_mask": "weave_gen.Mask_1", "weft_mask": "weave_gen.Mask_2"},
+      "recommended_wiring": {
+        "height_out": "fabric_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput",
+        "warp_mask_out": "weave_gen.Mask_1 -> first yarn tint",
+        "weft_mask_out": "weave_gen.Mask_2 -> second yarn tint"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Fabric Weave Height",
+        "auto_layout": true,
+        "frame": {
+          "title": "Fabric Weave Height",
+          "color": [0.42, 0.28, 0.48, 0.35],
+          "description": "Weave Generator threads organically distorted by subtle Perlin fabric tension."
+        },
+        "nodes": [
+          {
+            "ref": "weave_gen",
+            "type": "library://builtin/pattern_weave_generator.sbs#weave_generator",
+            "params": {"tile_x": 16, "tile_y": 16, "gap": [0.15, 0.15]}
+          },
+          {
+            "ref": "cloth_folds",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 4}
+          },
+          {
+            "ref": "warped_weave",
+            "type": "sbs::compositing::warp",
+            "params": {"intensity": 0.08}
+          },
+          {
+            "ref": "fabric_height_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.05, "levelinhigh": 0.95, "leveloutlow": 0.1, "levelouthigh": 0.9}
+          }
+        ],
+        "connections": [
+          {"from": "weave_gen.Height", "to": "warped_weave.input"},
+          {"from": "cloth_folds.output", "to": "warped_weave.inputgradient"},
+          {"from": "warped_weave.unique_filter_output", "to": "fabric_height_levels.input1"}
+        ]
+      }
+    },
+    {
+      "id": "fabric_heavy_canvas_height",
+      "aliases": ["帆布", "织物", "粗布"],
+      "title": "Heavy Canvas & Burlap Slub Textile",
+      "category": "fabric",
+      "difficulty": "intermediate",
+      "tags": ["fabric", "canvas", "burlap", "linen", "textile", "rough", "height"],
+      "uses_library_nodes": true,
+      "description": "Coarse woven canvas/linen combining Weave Generator with micro fiber fuzz (Gaussian Noise), soft Blur HQ, and Perlin tension warp.",
+      "tunable_parameters": [
+        {"node_ref": "canvas_weave", "param": "tile_x", "role": "Horizontal thread density", "suggested_range": [12, 48]},
+        {"node_ref": "canvas_weave", "param": "tile_y", "role": "Vertical thread density", "suggested_range": [12, 48]},
+        {"node_ref": "canvas_fuzz_mix", "param": "opacity_value", "role": "Yarn fiber fuzziness", "suggested_range": [0.05, 0.3]},
+        {"node_ref": "canvas_warp", "param": "intensity", "role": "Natural weave irregularity", "suggested_range": [0.04, 0.22]}
+      ],
+      "outputs": {"height": "canvas_height_levels.unique_filter_output"},
+      "recommended_wiring": {
+        "height_out": "canvas_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Heavy Canvas Textile Height",
+        "auto_layout": true,
+        "frame": {
+          "title": "Heavy Canvas Textile",
+          "color": [0.46, 0.36, 0.50, 0.35],
+          "description": "Coarse canvas weave softened with Blur HQ, micro-fiber fuzz, and organic tension warp."
+        },
+        "nodes": [
+          {
+            "ref": "canvas_weave",
+            "type": "library://builtin/pattern_weave_generator.sbs#weave_generator",
+            "params": {"tile_x": 24, "tile_y": 24, "gap": [0.22, 0.22]}
+          },
+          {
+            "ref": "canvas_fuzz",
+            "type": "library://builtin/noise_gaussian_noise_v2.sbs#gaussian_noise",
+            "params": {"scale": 4}
+          },
+          {
+            "ref": "canvas_fuzz_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 1, "opacity_value": 0.14}
+          },
+          {
+            "ref": "canvas_folds",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 5}
+          },
+          {
+            "ref": "canvas_warp",
+            "type": "sbs::compositing::warp",
+            "params": {"intensity": 0.12}
+          },
+          {
+            "ref": "canvas_soften",
+            "type": "library://builtin/blur_hq.sbs#blur_hq_grayscale",
+            "params": {"Intensity": 0.35, "Quality": 1}
+          },
+          {
+            "ref": "canvas_height_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.05, "levelinhigh": 0.95, "leveloutlow": 0.1, "levelouthigh": 0.9}
+          }
+        ],
+        "connections": [
+          {"from": "canvas_fuzz.output", "to": "canvas_fuzz_mix.source"},
+          {"from": "canvas_weave.Height", "to": "canvas_fuzz_mix.destination"},
+          {"from": "canvas_fuzz_mix.unique_filter_output", "to": "canvas_warp.input"},
+          {"from": "canvas_folds.output", "to": "canvas_warp.inputgradient"},
+          {"from": "canvas_warp.unique_filter_output", "to": "canvas_soften.Source"},
+          {"from": "canvas_soften.Blur_HQ", "to": "canvas_height_levels.input1"}
+        ]
+      }
+    },
+    {
+      "id": "leather_grain_height",
+      "aliases": ["皮革", "皮纹"],
+      "title": "Organic Pebbled Leather Grain",
+      "category": "fabric",
+      "difficulty": "intermediate",
+      "tags": ["leather", "pebbled", "organic", "fabric", "upholstery", "height"],
+      "uses_library_nodes": true,
+      "description": "Natural full-grain pebbled leather built from multi-scale Cells 2 & Cells 3 micro-cells warped softly with Clouds 2 creases and smoothed with Blur HQ.",
+      "tunable_parameters": [
+        {"node_ref": "leather_cells_macro", "param": "scale", "role": "Primary leather pebble size", "suggested_range": [16, 64]},
+        {"node_ref": "leather_cells_micro", "param": "scale", "role": "Secondary pore grain density", "suggested_range": [32, 96]},
+        {"node_ref": "leather_warp", "param": "intensity", "role": "Natural hide stretch & crease", "suggested_range": [0.04, 0.25]},
+        {"node_ref": "leather_smooth", "param": "Intensity", "role": "Pebble crown softness", "suggested_range": [0.2, 1.2]}
+      ],
+      "outputs": {"height": "leather_height_levels.unique_filter_output"},
+      "recommended_wiring": {
+        "height_out": "leather_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput",
+        "roughness_tip": "Invert/remap leather_height_levels to 0.35-0.68 so raised pebbles are slightly shinier than pores"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Leather Grain Height",
+        "auto_layout": true,
+        "frame": {
+          "title": "Pebbled Leather Grain",
+          "color": [0.40, 0.24, 0.18, 0.35],
+          "description": "Two-scale cellular leather grain warped with organic creases and smoothed with Blur HQ."
+        },
+        "nodes": [
+          {
+            "ref": "leather_cells_macro",
+            "type": "library://builtin/noise_cells_2_v2.sbs#cells_2",
+            "params": {"scale": 32, "edge_width": 0.15}
+          },
+          {
+            "ref": "leather_cells_micro",
+            "type": "library://builtin/noise_cells_3_v2.sbs#cells_3",
+            "params": {"scale": 64, "hardness": 0.4}
+          },
+          {
+            "ref": "leather_creases",
+            "type": "library://builtin/noise_clouds_2_v2.sbs#clouds_2",
+            "params": {"scale": 3}
+          },
+          {
+            "ref": "leather_cell_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 1, "opacity_value": 0.28}
+          },
+          {
+            "ref": "leather_warp",
+            "type": "sbs::compositing::warp",
+            "params": {"intensity": 0.1}
+          },
+          {
+            "ref": "leather_smooth",
+            "type": "library://builtin/blur_hq.sbs#blur_hq_grayscale",
+            "params": {"Intensity": 0.5, "Quality": 1}
+          },
+          {
+            "ref": "leather_height_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.08, "levelinhigh": 0.92, "leveloutlow": 0.1, "levelouthigh": 0.9}
+          }
+        ],
+        "connections": [
+          {"from": "leather_cells_micro.output", "to": "leather_cell_mix.source"},
+          {"from": "leather_cells_macro.output", "to": "leather_cell_mix.destination"},
+          {"from": "leather_cell_mix.unique_filter_output", "to": "leather_warp.input"},
+          {"from": "leather_creases.output", "to": "leather_warp.inputgradient"},
+          {"from": "leather_warp.unique_filter_output", "to": "leather_smooth.Source"},
+          {"from": "leather_smooth.Blur_HQ", "to": "leather_height_levels.input1"}
+        ]
+      }
+    },
+    {
+      "id": "terrain_erosion_height",
+      "aliases": ["地形", "侵蚀", "山岩"],
+      "title": "Eroded Rocky Terrain Height",
+      "category": "terrain",
+      "difficulty": "starter",
+      "tags": ["terrain", "rock", "cliff", "erosion", "fractal", "height"],
+      "uses_library_nodes": true,
+      "description": "Combines Fractal Sum Base macro relief with Cells 1 rock strata eroded via Slope Blur Grayscale.",
+      "tunable_parameters": [
+        {"node_ref": "macro_fractal", "param": "Roughness", "role": "Macro terrain jaggedness", "suggested_range": [0.35, 0.75]},
+        {"node_ref": "rock_cells", "param": "scale", "role": "Rock boulder strata scale", "suggested_range": [4, 16]},
+        {"node_ref": "eroded_rocks", "param": "Intensity", "role": "Slope erosion carving", "suggested_range": [0.15, 0.7]}
+      ],
+      "outputs": {"height": "terrain_height_levels.unique_filter_output"},
+      "recommended_wiring": {
+        "height_out": "terrain_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Terrain Erosion Height",
+        "auto_layout": true,
+        "frame": {
+          "title": "Terrain Erosion Height",
+          "color": [0.36, 0.34, 0.24, 0.35],
+          "description": "Fractal macro elevation blended with cellular rock formations and slope-blur erosion."
+        },
+        "nodes": [
+          {
+            "ref": "macro_fractal",
+            "type": "library://builtin/noise_fractal_sum_base_v2.sbs#fractal_sum_base",
+            "params": {"Roughness": 0.55, "contrast": 0.2}
+          },
+          {
+            "ref": "rock_cells",
+            "type": "library://builtin/noise_cells_1_v2.sbs#cells_1",
+            "params": {"scale": 8}
+          },
+          {
+            "ref": "eroded_rocks",
+            "type": "library://builtin/slope_blur.sbs#slope_blur_grayscale_2",
+            "params": {"Samples": 16, "Intensity": 0.4, "mode": 6}
+          },
+          {
+            "ref": "terrain_blend",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 1, "opacity_value": 0.45}
+          },
+          {
+            "ref": "terrain_height_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.05, "levelinhigh": 0.95, "leveloutlow": 0.05, "levelouthigh": 0.95}
+          }
+        ],
+        "connections": [
+          {"from": "rock_cells.output", "to": "eroded_rocks.Source"},
+          {"from": "macro_fractal.output", "to": "eroded_rocks.Effect"},
+          {"from": "eroded_rocks.Slope_Blur", "to": "terrain_blend.source"},
+          {"from": "macro_fractal.output", "to": "terrain_blend.destination"},
+          {"from": "terrain_blend.unique_filter_output", "to": "terrain_height_levels.input1"}
+        ]
+      }
+    },
+    {
+      "id": "sand_dunes_ripples_height",
+      "aliases": ["沙丘", "沙漠", "风沙"],
+      "title": "Wind-Swept Sand Dunes & Ripples",
+      "category": "terrain",
+      "difficulty": "starter",
+      "tags": ["sand", "desert", "dunes", "ripples", "terrain", "beach", "height"],
+      "uses_library_nodes": true,
+      "description": "Directional wind-carved sand ripples created from tiled Gradient Linear 2 warped organically with Perlin Noise and layered over macro dune swells.",
+      "tunable_parameters": [
+        {"node_ref": "sand_ripples", "param": "Tiling", "role": "Wind ripple frequency", "suggested_range": [6, 24]},
+        {"node_ref": "sand_ripple_warp", "param": "intensity", "role": "Wind wave meandering", "suggested_range": [4.0, 24.0]},
+        {"node_ref": "sand_dune_mix", "param": "opacity_value", "role": "Ripple vs macro dune balance", "suggested_range": [0.2, 0.6]}
+      ],
+      "outputs": {"height": "sand_height_levels.unique_filter_output"},
+      "recommended_wiring": {
+        "height_out": "sand_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Sand Dunes & Ripples Height",
+        "auto_layout": true,
+        "frame": {
+          "title": "Sand Dunes & Ripples",
+          "color": [0.58, 0.48, 0.28, 0.35],
+          "description": "Tiled linear wind ripples warped by Perlin Noise and blended over soft macro dunes."
+        },
+        "nodes": [
+          {
+            "ref": "sand_ripples",
+            "type": "library://builtin/gradient_linear_2.sbs#gradient_linear_2",
+            "params": {"Tiling": 12}
+          },
+          {
+            "ref": "sand_wind_noise",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 4}
+          },
+          {
+            "ref": "sand_ripple_warp",
+            "type": "sbs::compositing::directionalwarp",
+            "params": {"intensity": 10.0, "warpangle": 0.25}
+          },
+          {
+            "ref": "sand_macro_dunes",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 2}
+          },
+          {
+            "ref": "sand_grain",
+            "type": "library://builtin/noise_gaussian_noise_v2.sbs#gaussian_noise",
+            "params": {"scale": 4}
+          },
+          {
+            "ref": "sand_dune_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 1, "opacity_value": 0.38}
+          },
+          {
+            "ref": "sand_grain_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 1, "opacity_value": 0.06}
+          },
+          {
+            "ref": "sand_height_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.05, "levelinhigh": 0.95, "leveloutlow": 0.05, "levelouthigh": 0.95}
+          }
+        ],
+        "connections": [
+          {"from": "sand_ripples.Simple_Gradient_2", "to": "sand_ripple_warp.input"},
+          {"from": "sand_wind_noise.output", "to": "sand_ripple_warp.intensityinput"},
+          {"from": "sand_ripple_warp.unique_filter_output", "to": "sand_dune_mix.source"},
+          {"from": "sand_macro_dunes.output", "to": "sand_dune_mix.destination"},
+          {"from": "sand_grain.output", "to": "sand_grain_mix.source"},
+          {"from": "sand_dune_mix.unique_filter_output", "to": "sand_grain_mix.destination"},
+          {"from": "sand_grain_mix.unique_filter_output", "to": "sand_height_levels.input1"}
+        ]
+      }
+    },
+    {
+      "id": "cracked_mud_ground_height",
+      "aliases": ["龟裂泥土", "干涸", "泥地"],
+      "title": "Desiccated Cracked Mud Plates",
+      "category": "terrain",
+      "difficulty": "intermediate",
+      "tags": ["mud", "cracked", "dry", "ground", "soil", "terrain", "height"],
+      "uses_library_nodes": true,
+      "description": "Sun-baked cracked mud plates formed with Cells 1 + Edge Detect, organic edge jaggedness via Slope Blur, Distance bevel cupping, and Clouds 2 soil surface texture.",
+      "tunable_parameters": [
+        {"node_ref": "mud_cells", "param": "scale", "role": "Mud plate size", "suggested_range": [4, 14]},
+        {"node_ref": "mud_cracks", "param": "edge_width", "role": "Crack fissure width", "suggested_range": [1.0, 4.0]},
+        {"node_ref": "mud_crack_erode", "param": "Intensity", "role": "Jagged fissure crumbling", "suggested_range": [0.1, 0.45]},
+        {"node_ref": "mud_bevel", "param": "distance", "role": "Plate edge rolloff", "suggested_range": [0.02, 0.09]}
+      ],
+      "outputs": {"height": "mud_height_levels.unique_filter_output", "crack_mask": "mud_crack_erode.Slope_Blur"},
+      "recommended_wiring": {
+        "height_out": "mud_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput",
+        "crack_mask_out": "mud_crack_erode.Slope_Blur -> darken BaseColor and increase AO inside cracks"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Cracked Mud Ground Height",
+        "auto_layout": true,
+        "frame": {
+          "title": "Cracked Mud Ground",
+          "color": [0.40, 0.30, 0.20, 0.35],
+          "description": "Voronoi mud plates cracked via Edge Detect + Slope Blur + Bevel + dry soil grit."
+        },
+        "nodes": [
+          {
+            "ref": "mud_cells",
+            "type": "library://builtin/noise_cells_1_v2.sbs#cells_1",
+            "params": {"scale": 7}
+          },
+          {
+            "ref": "mud_cracks",
+            "type": "library://builtin/edge_detect.sbs#edge_detect",
+            "params": {"edge_width": 2.2, "edge_roundness": 1.2}
+          },
+          {
+            "ref": "mud_soil_noise",
+            "type": "library://builtin/noise_clouds_2_v2.sbs#clouds_2",
+            "params": {"scale": 3}
+          },
+          {
+            "ref": "mud_crack_erode",
+            "type": "library://builtin/slope_blur.sbs#slope_blur_grayscale_2",
+            "params": {"Samples": 16, "Intensity": 0.24, "mode": 6}
+          },
+          {
+            "ref": "mud_bevel",
+            "type": "library://builtin/bevel.sbs#bevel",
+            "params": {"distance": 0.04, "smoothing": 0.3}
+          },
+          {
+            "ref": "mud_surface_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 1, "opacity_value": 0.2}
+          },
+          {
+            "ref": "mud_height_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.05, "levelinhigh": 0.95, "leveloutlow": 0.05, "levelouthigh": 0.95}
+          }
+        ],
+        "connections": [
+          {"from": "mud_cells.output", "to": "mud_cracks.input"},
+          {"from": "mud_cracks.output", "to": "mud_crack_erode.Source"},
+          {"from": "mud_soil_noise.output", "to": "mud_crack_erode.Effect"},
+          {"from": "mud_crack_erode.Slope_Blur", "to": "mud_bevel.input"},
+          {"from": "mud_soil_noise.output", "to": "mud_surface_mix.source"},
+          {"from": "mud_bevel.height", "to": "mud_surface_mix.destination"},
+          {"from": "mud_surface_mix.unique_filter_output", "to": "mud_height_levels.input1"}
+        ]
+      }
+    },
+    {
+      "id": "plaster_stucco_wall_height",
+      "aliases": ["灰泥墙", "石膏墙", "抹灰"],
+      "title": "Aged Plaster & Troweled Stucco Wall",
+      "category": "wall",
+      "difficulty": "starter",
+      "tags": ["wall", "plaster", "stucco", "architecture", "interior", "exterior", "height"],
+      "uses_library_nodes": true,
+      "description": "Architectural plaster/stucco wall surface combining broad Perlin wall undulations, Clouds 2 trowel marks, Slope Blur plaster flaking, and fine BnW Spots 2 sand aggregate.",
+      "tunable_parameters": [
+        {"node_ref": "plaster_trowel", "param": "Intensity", "role": "Trowel smear & flaking depth", "suggested_range": [0.1, 0.5]},
+        {"node_ref": "plaster_soften", "param": "Intensity", "role": "Plaster finish smoothness", "suggested_range": [0.2, 2.0]},
+        {"node_ref": "plaster_grit_mix", "param": "opacity_value", "role": "Fine stucco sand grain", "suggested_range": [0.05, 0.35]}
+      ],
+      "outputs": {"height": "plaster_height_levels.unique_filter_output"},
+      "recommended_wiring": {
+        "height_out": "plaster_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput",
+        "roughness_tip": "Remap plaster_height_levels to 0.58-0.88 for matte architectural lime plaster"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Plaster & Stucco Wall Height",
+        "auto_layout": true,
+        "frame": {
+          "title": "Plaster / Stucco Wall",
+          "color": [0.54, 0.50, 0.44, 0.35],
+          "description": "Macro wall undulation + trowel marks via Slope Blur + fine stucco sand grain."
+        },
+        "nodes": [
+          {
+            "ref": "plaster_macro",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 3}
+          },
+          {
+            "ref": "plaster_clouds",
+            "type": "library://builtin/noise_clouds_2_v2.sbs#clouds_2",
+            "params": {"scale": 2}
+          },
+          {
+            "ref": "plaster_trowel",
+            "type": "library://builtin/slope_blur.sbs#slope_blur_grayscale_2",
+            "params": {"Samples": 16, "Intensity": 0.26, "mode": 7}
+          },
+          {
+            "ref": "plaster_soften",
+            "type": "library://builtin/blur_hq.sbs#blur_hq_grayscale",
+            "params": {"Intensity": 0.65, "Quality": 1}
+          },
+          {
+            "ref": "plaster_grit",
+            "type": "library://builtin/noise_bnw_spots_2_v2.sbs#bnw_spots_2",
+            "params": {"scale": 6}
+          },
+          {
+            "ref": "plaster_macro_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 1, "opacity_value": 0.45}
+          },
+          {
+            "ref": "plaster_grit_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 1, "opacity_value": 0.16}
+          },
+          {
+            "ref": "plaster_height_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.08, "levelinhigh": 0.92, "leveloutlow": 0.15, "levelouthigh": 0.85}
+          }
+        ],
+        "connections": [
+          {"from": "plaster_clouds.output", "to": "plaster_trowel.Source"},
+          {"from": "plaster_macro.output", "to": "plaster_trowel.Effect"},
+          {"from": "plaster_trowel.Slope_Blur", "to": "plaster_soften.Source"},
+          {"from": "plaster_soften.Blur_HQ", "to": "plaster_macro_mix.source"},
+          {"from": "plaster_macro.output", "to": "plaster_macro_mix.destination"},
+          {"from": "plaster_grit.output", "to": "plaster_grit_mix.source"},
+          {"from": "plaster_macro_mix.unique_filter_output", "to": "plaster_grit_mix.destination"},
+          {"from": "plaster_grit_mix.unique_filter_output", "to": "plaster_height_levels.input1"}
+        ]
+      }
+    },
+    {
+      "id": "poured_concrete_wall_height",
+      "aliases": ["混凝土", "水泥墙", "清水混凝土"],
+      "title": "Formwork Poured Concrete Wall with Air Pores",
+      "category": "wall",
+      "difficulty": "intermediate",
+      "tags": ["wall", "concrete", "brutalist", "formwork", "architecture", "pores", "height"],
+      "uses_library_nodes": true,
+      "description": "Cast-in-place architectural concrete wall featuring Tile Generator formwork panel seams, Bevel edges, Clouds 2 cement mottling, and Grunge Spots Dirty air-bubble pitting.",
+      "tunable_parameters": [
+        {"node_ref": "concrete_panels", "param": "x_amount", "role": "Formwork panel columns", "suggested_range": [1, 4]},
+        {"node_ref": "concrete_panels", "param": "y_amount", "role": "Formwork panel rows", "suggested_range": [2, 8]},
+        {"node_ref": "concrete_panel_bevel", "param": "distance", "role": "Panel seam width", "suggested_range": [0.005, 0.03]},
+        {"node_ref": "concrete_pores_mix", "param": "opacity_value", "role": "Air-bubble pitting depth", "suggested_range": [0.08, 0.35]}
+      ],
+      "outputs": {"height": "concrete_height_levels.unique_filter_output", "mottling": "concrete_clouds.output"},
+      "recommended_wiring": {
+        "height_out": "concrete_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput",
+        "mottling_out": "concrete_clouds.output -> subtle cool/warm gray BaseColor variation"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Poured Concrete Wall Height",
+        "auto_layout": true,
+        "frame": {
+          "title": "Poured Concrete Wall",
+          "color": [0.38, 0.40, 0.42, 0.35],
+          "description": "Formwork panel seams + cement surface mottling + air-bubble pitting pores."
+        },
+        "nodes": [
+          {
+            "ref": "concrete_panels",
+            "type": "library://builtin/pattern_tile_generator.sbs#tile_generator",
+            "params": {"x_amount": 2, "y_amount": 4}
+          },
+          {
+            "ref": "concrete_panel_bevel",
+            "type": "library://builtin/bevel.sbs#bevel",
+            "params": {"distance": 0.012, "smoothing": 0.15}
+          },
+          {
+            "ref": "concrete_clouds",
+            "type": "library://builtin/noise_clouds_2_v2.sbs#clouds_2",
+            "params": {"scale": 2}
+          },
+          {
+            "ref": "concrete_pores",
+            "type": "library://builtin/grunge_spots_dirty.sbs#grunge_spots_dirty",
+            "params": {"balance": 0.22, "contrast": 0.72, "density": 0.45}
+          },
+          {
+            "ref": "concrete_mottle_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 1, "opacity_value": 0.22}
+          },
+          {
+            "ref": "concrete_pores_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 2, "opacity_value": 0.18}
+          },
+          {
+            "ref": "concrete_height_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.05, "levelinhigh": 0.95, "leveloutlow": 0.08, "levelouthigh": 0.92}
+          }
+        ],
+        "connections": [
+          {"from": "concrete_panels.output", "to": "concrete_panel_bevel.input"},
+          {"from": "concrete_clouds.output", "to": "concrete_mottle_mix.source"},
+          {"from": "concrete_panel_bevel.height", "to": "concrete_mottle_mix.destination"},
+          {"from": "concrete_pores.output", "to": "concrete_pores_mix.source"},
+          {"from": "concrete_mottle_mix.unique_filter_output", "to": "concrete_pores_mix.destination"},
+          {"from": "concrete_pores_mix.unique_filter_output", "to": "concrete_height_levels.input1"}
+        ]
+      }
+    },
+    {
+      "id": "ceramic_wall_tiles_height",
+      "aliases": ["瓷砖", "釉面", "墙砖"],
+      "title": "Glazed Ceramic Wall Tiles with Grout & Micro-Tilt",
+      "category": "wall",
+      "difficulty": "intermediate",
+      "tags": ["wall", "tiles", "ceramic", "bathroom", "kitchen", "grout", "flood_fill", "height"],
+      "uses_library_nodes": true,
+      "description": "Subway/bathroom ceramic wall tiles with Flood Fill per-tile micro-tilt for realistic specular breakup, beveled glaze edges, and recessed mortar grout.",
+      "tunable_parameters": [
+        {"node_ref": "ceramic_tiles", "param": "x_amount", "role": "Tile columns", "suggested_range": [4, 16]},
+        {"node_ref": "ceramic_tiles", "param": "y_amount", "role": "Tile rows", "suggested_range": [4, 24]},
+        {"node_ref": "ceramic_bevel", "param": "distance", "role": "Grout seam & glaze bevel width", "suggested_range": [0.01, 0.05]},
+        {"node_ref": "ceramic_tilt_mix", "param": "opacity_value", "role": "Hand-laid tile tilt intensity", "suggested_range": [0.02, 0.15]}
+      ],
+      "outputs": {"height": "ceramic_height_levels.unique_filter_output", "tile_mask": "ceramic_tiles.output", "tile_id": "ceramic_rand_gray.output"},
+      "recommended_wiring": {
+        "height_out": "ceramic_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput",
+        "tile_mask_out": "ceramic_tiles.output -> Roughness mask (tiles glossy 0.10-0.22, grout matte 0.78-0.90)",
+        "tile_id_out": "ceramic_rand_gray.output -> subtle per-tile ceramic glaze tint variation"
+      },
+      "batch_dsl": {
+        "undo_label": "Recipe: Ceramic Wall Tiles Height",
+        "auto_layout": true,
+        "frame": {
+          "title": "Ceramic Wall Tiles",
+          "color": [0.22, 0.44, 0.56, 0.35],
+          "description": "Tile Generator + Flood Fill micro-tilt & height variation + glazed edge bevel."
+        },
+        "nodes": [
+          {
+            "ref": "ceramic_tiles",
+            "type": "library://builtin/pattern_tile_generator.sbs#tile_generator",
+            "params": {"x_amount": 6, "y_amount": 12}
+          },
+          {
+            "ref": "ceramic_ff",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill",
+            "params": {}
+          },
+          {
+            "ref": "ceramic_rand_gray",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_random_grayscale",
+            "params": {}
+          },
+          {
+            "ref": "ceramic_tilt",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_gradient_2",
+            "params": {"angle_variation": 1.0}
+          },
+          {
+            "ref": "ceramic_bevel",
+            "type": "library://builtin/bevel.sbs#bevel",
+            "params": {"distance": 0.02, "smoothing": 0.4}
+          },
+          {
+            "ref": "ceramic_tilt_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacity_value": 0.08}
+          },
+          {
+            "ref": "ceramic_rand_mix",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacity_value": 0.1}
+          },
+          {
+            "ref": "ceramic_height_levels",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.05, "levelinhigh": 0.95, "leveloutlow": 0.05, "levelouthigh": 0.95}
+          }
+        ],
+        "connections": [
+          {"from": "ceramic_tiles.output", "to": "ceramic_ff.mask"},
+          {"from": "ceramic_ff.output", "to": "ceramic_rand_gray.input"},
+          {"from": "ceramic_ff.output", "to": "ceramic_tilt.input"},
+          {"from": "ceramic_tiles.output", "to": "ceramic_bevel.input"},
+          {"from": "ceramic_tilt.output", "to": "ceramic_tilt_mix.source"},
+          {"from": "ceramic_bevel.height", "to": "ceramic_tilt_mix.destination"},
+          {"from": "ceramic_rand_gray.output", "to": "ceramic_rand_mix.source"},
+          {"from": "ceramic_tilt_mix.unique_filter_output", "to": "ceramic_rand_mix.destination"},
+          {"from": "ceramic_rand_mix.unique_filter_output", "to": "ceramic_height_levels.input1"}
+        ]
+      }
+    },
+    {
+      "id": "cel_cloud_bands",
+      "title": "Cel Cloud Banks",
+      "aliases": ["风格化", "卡通", "云朵", "云层", "赛璐璐", "二次元"],
+      "category": "stylized",
+      "difficulty": "intermediate",
+      "tags": ["toon", "sky", "anime", "mask", "cel", "shading"],
+      "uses_library_nodes": true,
+      "description": "Use the stepped field to index a short sky palette. Keep the silhouette separate for alpha.",
+      "tunable_parameters": [
+        {"node_ref": "cel_body", "param": "scale", "role": "Cloud count", "suggested_range": [1, 4]},
+        {"node_ref": "cel_rim", "param": "intensity", "role": "Edge turbulence", "suggested_range": [0, 45]},
+        {"node_ref": "cel_tones", "param": "steps", "role": "Paint bands", "suggested_range": [3, 8]}
+      ],
+      "outputs": {"palette": "cel_tones.output", "opacity": "cel_cut.Output"},
+      "recommended_wiring": {"palette_out": "cel_tones.output -> dark-to-light cloud ramp", "opacity_out": "cel_cut.Output -> cloud silhouette"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Cel Cloud Banks",
+        "auto_layout": true,
+        "frame": {"title": "Cel Cloud Banks", "color": [0.58, 0.22, 0.45, 0.35], "description": "Use the stepped field to index a short sky palette. Keep the silhouette separate for alpha."},
+        "nodes": [
+          {"ref": "cel_body", "type": "library://builtin/noise_clouds_2_v2.sbs#clouds_2", "params": {"scale": 1}},
+          {"ref": "cel_wisps", "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise", "params": {"scale": 5}},
+          {"ref": "cel_rim", "type": "library://builtin/multi_directional_warp.sbs#multi_directional_warp_grayscale", "params": {"intensity": 20.0, "directions": 1}},
+          {"ref": "cel_wash", "type": "library://builtin/blur_hq.sbs#blur_hq_grayscale", "params": {"Intensity": 5.0}},
+          {"ref": "cel_tones", "type": "library://builtin/quantize_2.sbs#quantize_grayscale", "params": {"steps": 5, "slope": 0.06}},
+          {"ref": "cel_cut", "type": "library://builtin/histogram_scan.sbs#histogram_scan", "params": {"Position": 0.5, "Contrast": 0.98}}
+        ],
+        "connections": [
+          {"from": "cel_body.output", "to": "cel_rim.input"},
+          {"from": "cel_wisps.output", "to": "cel_rim.intensity_input"},
+          {"from": "cel_rim.output", "to": "cel_wash.Source"},
+          {"from": "cel_wash.Blur_HQ", "to": "cel_tones.input"},
+          {"from": "cel_wash.Blur_HQ", "to": "cel_cut.Input_1"}
+        ]
+      }
+    },
+    {
+      "id": "atlas_contour_lines",
+      "title": "Ink Contour Map",
+      "aliases": ["风格化", "等高线", "地图", "描边", "版画"],
+      "category": "stylized",
+      "difficulty": "starter",
+      "tags": ["ink", "cartography", "topographic", "terrain", "contour"],
+      "uses_library_nodes": true,
+      "description": "Replace the first noise with terrain height to draw map contours. Use the bands as elevation IDs.",
+      "tunable_parameters": [
+        {"node_ref": "atlas_hills", "param": "scale", "role": "Hill frequency", "suggested_range": [2, 8]},
+        {"node_ref": "atlas_tiers", "param": "steps", "role": "Elevation intervals", "suggested_range": [4, 24]},
+        {"node_ref": "atlas_ink", "param": "edge_width", "role": "Stroke width", "suggested_range": [1, 3]}
+      ],
+      "inputs": {"height": {"pin": "atlas_tiers.input", "replace": "atlas_hills"}},
+      "outputs": {"ink": "atlas_ink.output", "palette": "atlas_tiers.output"},
+      "recommended_wiring": {"ink_out": "atlas_ink.output -> contour ink opacity", "palette_out": "atlas_tiers.output -> hypsometric ramp"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Ink Contour Map",
+        "auto_layout": true,
+        "frame": {"title": "Ink Contour Map", "color": [0.58, 0.22, 0.45, 0.35], "description": "Replace the first noise with terrain height to draw map contours. Use the bands as elevation IDs."},
+        "nodes": [
+          {"ref": "atlas_hills", "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise", "params": {"scale": 3}},
+          {"ref": "atlas_tiers", "type": "library://builtin/quantize_2.sbs#quantize_grayscale", "params": {"steps": 12, "slope": 0.0}},
+          {"ref": "atlas_ink", "type": "library://builtin/edge_detect.sbs#edge_detect", "params": {"edge_width": 1.2, "edge_roundness": 0.0, "invert": true}}
+        ],
+        "connections": [
+          {"from": "atlas_hills.output", "to": "atlas_tiers.input"},
+          {"from": "atlas_tiers.output", "to": "atlas_ink.input"}
+        ]
+      }
+    },
+    {
+      "id": "facet_crystal_planes",
+      "title": "Low Poly Gem Facets",
+      "aliases": ["风格化", "低多边形", "水晶", "宝石", "切面"],
+      "category": "stylized",
+      "difficulty": "starter",
+      "tags": ["low", "poly", "gem", "crystal", "facets", "polygon"],
+      "uses_library_nodes": true,
+      "description": "Flat values per triangle drive a jewel palette. Keep white facet borders as a separate glint layer.",
+      "tunable_parameters": [
+        {"node_ref": "facet_mesh", "param": "x_amount", "role": "Facet columns", "suggested_range": [4, 24]},
+        {"node_ref": "facet_mesh", "param": "y_amount", "role": "Facet rows", "suggested_range": [4, 24]},
+        {"node_ref": "facet_tones", "param": "steps", "role": "Palette steps", "suggested_range": [3, 12]}
+      ],
+      "outputs": {"palette": "facet_tones.output", "glint": "facet_glint.output"},
+      "recommended_wiring": {"palette_out": "facet_tones.output -> jewel color ramp", "glint_out": "facet_glint.output -> narrow accent mask"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Low Poly Gem Facets",
+        "auto_layout": true,
+        "frame": {"title": "Low Poly Gem Facets", "color": [0.58, 0.22, 0.45, 0.35], "description": "Flat values per triangle drive a jewel palette. Keep white facet borders as a separate glint layer."},
+        "nodes": [
+          {"ref": "facet_mesh", "type": "library://builtin/pattern_triangle_grid.sbs#triangle_grid_grayscale", "params": {"x_amount": 9, "y_amount": 12, "color_output": 1, "random_position_multiplier": 0.8}},
+          {"ref": "facet_tones", "type": "library://builtin/quantize_2.sbs#quantize_grayscale", "params": {"steps": 7, "slope": 0.0}},
+          {"ref": "facet_glint", "type": "library://builtin/edge_detect.sbs#edge_detect", "params": {"edge_width": 1.0, "edge_roundness": 0.0, "invert": true}}
+        ],
+        "connections": [
+          {"from": "facet_mesh.output", "to": "facet_tones.input"},
+          {"from": "facet_mesh.output", "to": "facet_glint.input"}
+        ]
+      }
+    },
+    {
+      "id": "carved_woodcut_grain",
+      "title": "Woodcut Ink Grain",
+      "aliases": ["风格化", "木刻", "木纹", "手绘", "版画"],
+      "category": "stylized",
+      "difficulty": "intermediate",
+      "tags": ["woodcut", "wood", "grain", "ink", "hand", "painted"],
+      "uses_library_nodes": true,
+      "description": "Bend parallel stripes into knots. Mask the broad strokes with the final threshold to leave dry-brush gaps.",
+      "tunable_parameters": [
+        {"node_ref": "carved_grain", "param": "Stripes", "role": "Line density", "suggested_range": [12, 64]},
+        {"node_ref": "carved_grain", "param": "Width", "role": "Ink coverage", "suggested_range": [0.2, 0.8]},
+        {"node_ref": "carved_carve", "param": "intensity", "role": "Knot distortion", "suggested_range": [20, 240]}
+      ],
+      "outputs": {"ink": "carved_ink.Output", "variation": "carved_knots.output"},
+      "recommended_wiring": {"ink_out": "carved_ink.Output -> dark ink over warm wood", "variation_out": "carved_knots.output -> broad tint variation"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Woodcut Ink Grain",
+        "auto_layout": true,
+        "frame": {"title": "Woodcut Ink Grain", "color": [0.58, 0.22, 0.45, 0.35], "description": "Bend parallel stripes into knots. Mask the broad strokes with the final threshold to leave dry-brush gaps."},
+        "nodes": [
+          {"ref": "carved_grain", "type": "library://builtin/pattern_stripes.sbs#stripes", "params": {"Stripes": 36, "Width": 0.48, "Softness": 0.2}},
+          {"ref": "carved_knots", "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise", "params": {"scale": 4}},
+          {"ref": "carved_carve", "type": "library://builtin/multi_directional_warp.sbs#multi_directional_warp_grayscale", "params": {"intensity": 170.0, "directions": 1, "warp_angle": 0.25}},
+          {"ref": "carved_ink", "type": "library://builtin/histogram_scan.sbs#histogram_scan", "params": {"Position": 0.5, "Contrast": 0.8}}
+        ],
+        "connections": [
+          {"from": "carved_grain.Stripes", "to": "carved_carve.input"},
+          {"from": "carved_knots.output", "to": "carved_carve.intensity_input"},
+          {"from": "carved_carve.output", "to": "carved_ink.Input_1"}
+        ]
+      }
+    },
+    {
+      "id": "dragon_scale_armor",
+      "title": "Dragon Scale Rows",
+      "aliases": ["风格化", "龙鳞", "鱼鳞", "铠甲", "瓦片"],
+      "category": "stylized",
+      "difficulty": "starter",
+      "tags": ["fantasy", "fish", "scales", "shingles", "armor", "height"],
+      "uses_library_nodes": true,
+      "description": "Arc rows of shaded wedges suggest layered scales or roof shingles. Use stepped highlights for painted tips.",
+      "tunable_parameters": [
+        {"node_ref": "dragon_rows", "param": "pattern_amount", "role": "Scales per fan", "suggested_range": [6, 18]},
+        {"node_ref": "dragon_rows", "param": "arcs_amount", "role": "Fan rows", "suggested_range": [5, 14]},
+        {"node_ref": "dragon_tips", "param": "steps", "role": "Tip shading steps", "suggested_range": [3, 7]}
+      ],
+      "outputs": {"height": "dragon_soft.Blur_HQ", "palette": "dragon_tips.output"},
+      "recommended_wiring": {"height_out": "dragon_soft.Blur_HQ -> scale relief", "palette_out": "dragon_tips.output -> belly to tip color"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Dragon Scale Rows",
+        "auto_layout": true,
+        "frame": {"title": "Dragon Scale Rows", "color": [0.58, 0.22, 0.45, 0.35], "description": "Arc rows of shaded wedges suggest layered scales or roof shingles. Use stepped highlights for painted tips."},
+        "nodes": [
+          {"ref": "dragon_rows", "type": "library://builtin/pattern_arc_pavement.sbs#arc_pavement", "params": {"scale": 1, "pattern_amount": 10, "arcs_amount": 9, "pattern": 17, "pattern_width": 0.96, "pattern_height": 1.0}},
+          {"ref": "dragon_soft", "type": "library://builtin/blur_hq.sbs#blur_hq_grayscale", "params": {"Intensity": 0.45}},
+          {"ref": "dragon_tips", "type": "library://builtin/quantize_2.sbs#quantize_grayscale", "params": {"steps": 4, "slope": 0.15}}
+        ],
+        "connections": [
+          {"from": "dragon_rows.output", "to": "dragon_soft.Source"},
+          {"from": "dragon_soft.Blur_HQ", "to": "dragon_tips.input"}
+        ]
+      }
+    },
+    {
+      "id": "glass_leaded_mosaic",
+      "title": "Stained Glass Panes",
+      "aliases": ["风格化", "彩绘玻璃", "教堂", "马赛克", "镶嵌"],
+      "category": "stylized",
+      "difficulty": "intermediate",
+      "tags": ["stained", "glass", "mosaic", "window", "flood", "fill", "id"],
+      "uses_library_nodes": true,
+      "description": "Use one random value per closed pane. Tint panes via a ramp and overlay the separate lead lattice.",
+      "tunable_parameters": [
+        {"node_ref": "glass_cells", "param": "scale", "role": "Pane count", "suggested_range": [4, 20]},
+        {"node_ref": "glass_panes", "param": "edge_width", "role": "Lead width", "suggested_range": [1, 4]},
+        {"node_ref": "glass_panes", "param": "edge_roundness", "role": "Corner rounding", "suggested_range": [0, 5]}
+      ],
+      "outputs": {"palette": "glass_colors.output", "metallic": "glass_lead.Invert_Grayscale"},
+      "recommended_wiring": {"palette_out": "glass_colors.output -> pane color lookup", "metallic_out": "glass_lead.Invert_Grayscale -> opaque lead outlines"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Stained Glass Panes",
+        "auto_layout": true,
+        "frame": {"title": "Stained Glass Panes", "color": [0.58, 0.22, 0.45, 0.35], "description": "Use one random value per closed pane. Tint panes via a ramp and overlay the separate lead lattice."},
+        "nodes": [
+          {"ref": "glass_cells", "type": "library://builtin/noise_cells_4_v2.sbs#cells_4", "params": {"scale": 9}},
+          {"ref": "glass_panes", "type": "library://builtin/edge_detect.sbs#edge_detect", "params": {"edge_width": 2.0, "edge_roundness": 2.0}},
+          {"ref": "glass_fill", "type": "library://builtin/flood_fill_2.sbs#flood_fill", "params": {}},
+          {"ref": "glass_colors", "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_random_grayscale", "params": {}},
+          {"ref": "glass_lead", "type": "library://builtin/invert.sbs#invert_grayscale", "params": {"invert": true}}
+        ],
+        "connections": [
+          {"from": "glass_cells.output", "to": "glass_panes.input"},
+          {"from": "glass_panes.output", "to": "glass_fill.mask"},
+          {"from": "glass_fill.output", "to": "glass_colors.input"},
+          {"from": "glass_panes.output", "to": "glass_lead.Source"}
+        ]
+      }
+    },
+    {
+      "id": "manga_speed_hatching",
+      "title": "Manga Speed Hatching",
+      "aliases": ["风格化", "漫画", "排线", "速度线", "速写"],
+      "category": "stylized",
+      "difficulty": "intermediate",
+      "tags": ["manga", "hatch", "pen", "print", "motion", "lines"],
+      "uses_library_nodes": true,
+      "description": "Stretch ink flecks along one axis and gate their density for tapered motion accents.",
+      "tunable_parameters": [
+        {"node_ref": "manga_flecks", "param": "scale", "role": "Fleck density", "suggested_range": [1, 6]},
+        {"node_ref": "manga_pull", "param": "Angle", "role": "Stroke direction in turns", "suggested_range": [0, 1]},
+        {"node_ref": "manga_pen", "param": "Position", "role": "Ink threshold", "suggested_range": [0.4, 0.6]}
+      ],
+      "outputs": {"ink": "manga_stroke.Invert_Grayscale", "soft": "manga_pull.Anisotropic_Blur"},
+      "recommended_wiring": {"ink_out": "manga_stroke.Invert_Grayscale -> black ink on paper", "soft_out": "manga_pull.Anisotropic_Blur -> wash beneath the strokes"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Manga Speed Hatching",
+        "auto_layout": true,
+        "frame": {"title": "Manga Speed Hatching", "color": [0.58, 0.22, 0.45, 0.35], "description": "Stretch ink flecks along one axis and gate their density for tapered motion accents."},
+        "nodes": [
+          {"ref": "manga_flecks", "type": "library://builtin/noise_messy_fibers_1_v2.sbs#messy_fibers_1", "params": {"scale": 4, "angle_random": 0.04, "angle": 0.125, "lines_number": 14.0}},
+          {"ref": "manga_pull", "type": "library://builtin/anisotropic_blur.sbs#anisotropic_blur_grayscale", "params": {"Intensity": 12.0, "Anisotropy": 1.0, "Angle": 0.125}},
+          {"ref": "manga_pen", "type": "library://builtin/histogram_scan.sbs#histogram_scan", "params": {"Position": 0.51, "Contrast": 0.95}},
+          {"ref": "manga_stroke", "type": "library://builtin/invert.sbs#invert_grayscale", "params": {"invert": true}}
+        ],
+        "connections": [
+          {"from": "manga_flecks.output", "to": "manga_pull.Source"},
+          {"from": "manga_pull.Anisotropic_Blur", "to": "manga_pen.Input_1"},
+          {"from": "manga_pen.Output", "to": "manga_stroke.Source"}
+        ]
+      }
+    },
+    {
+      "id": "lava_emissive_fissures",
+      "title": "Molten Fissures",
+      "aliases": ["熔岩", "岩浆", "裂缝", "发光", "风格化"],
+      "category": "effects",
+      "difficulty": "intermediate",
+      "tags": ["stylized", "lava", "emission", "cracks", "fantasy"],
+      "uses_library_nodes": true,
+      "description": "Warp a cellular fracture network once. Drive the hot core and a broader low-intensity halo from aligned masks.",
+      "tunable_parameters": [
+        {"node_ref": "lava_crust", "param": "scale", "role": "Plate frequency", "suggested_range": [3, 14]},
+        {"node_ref": "lava_breaks", "param": "edge_width", "role": "Fissure width", "suggested_range": [1, 5]},
+        {"node_ref": "lava_halo", "param": "Intensity", "role": "Heat spread", "suggested_range": [1, 12]}
+      ],
+      "outputs": {"emissive": "lava_core.output", "glow": "lava_halo.Blur_HQ"},
+      "recommended_wiring": {"emissive_out": "lava_core.output -> bright yellow core", "glow_out": "lava_halo.Blur_HQ -> red surround at lower gain"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Molten Fissures",
+        "auto_layout": true,
+        "frame": {"title": "Molten Fissures", "color": [0.28, 0.23, 0.61, 0.35], "description": "Warp a cellular fracture network once. Drive the hot core and a broader low-intensity halo from aligned masks."},
+        "nodes": [
+          {"ref": "lava_crust", "type": "library://builtin/noise_cells_4_v2.sbs#cells_4", "params": {"scale": 6}},
+          {"ref": "lava_breaks", "type": "library://builtin/edge_detect.sbs#edge_detect", "params": {"edge_width": 2.5, "edge_roundness": 2.5, "invert": true}},
+          {"ref": "lava_drift", "type": "library://builtin/noise_clouds_2_v2.sbs#clouds_2", "params": {"scale": 2}},
+          {"ref": "lava_core", "type": "library://builtin/multi_directional_warp.sbs#multi_directional_warp_grayscale", "params": {"intensity": 18.0, "directions": 1}},
+          {"ref": "lava_halo", "type": "library://builtin/blur_hq.sbs#blur_hq_grayscale", "params": {"Intensity": 5.0}}
+        ],
+        "connections": [
+          {"from": "lava_crust.output", "to": "lava_breaks.input"},
+          {"from": "lava_breaks.output", "to": "lava_core.input"},
+          {"from": "lava_drift.output", "to": "lava_core.intensity_input"},
+          {"from": "lava_core.output", "to": "lava_halo.Source"}
+        ]
+      }
+    },
+    {
+      "id": "foam_shallow_water",
+      "title": "Shallow Water Foam",
+      "aliases": ["海水", "泡沫", "水面", "海浪", "风格化"],
+      "category": "effects",
+      "difficulty": "intermediate",
+      "tags": ["stylized", "water", "sea", "foam", "shoreline"],
+      "uses_library_nodes": true,
+      "description": "Bend thin cell walls with a moving liquid field. Multiply by a depth mask downstream to localize surf.",
+      "tunable_parameters": [
+        {"node_ref": "foam_bubbles", "param": "scale", "role": "Bubble count", "suggested_range": [6, 32]},
+        {"node_ref": "foam_lace", "param": "edge_width", "role": "Film thickness", "suggested_range": [1, 4]},
+        {"node_ref": "foam_foam", "param": "intensity", "role": "Current displacement", "suggested_range": [5, 80]}
+      ],
+      "outputs": {"foam": "foam_foam.output", "soft": "foam_fade.Blur_HQ"},
+      "recommended_wiring": {"foam_out": "foam_foam.output -> white foam opacity", "soft_out": "foam_fade.Blur_HQ -> translucent foam fringe"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Shallow Water Foam",
+        "auto_layout": true,
+        "frame": {"title": "Shallow Water Foam", "color": [0.28, 0.23, 0.61, 0.35], "description": "Bend thin cell walls with a moving liquid field. Multiply by a depth mask downstream to localize surf."},
+        "nodes": [
+          {"ref": "foam_bubbles", "type": "library://builtin/noise_cells_4_v2.sbs#cells_4", "params": {"scale": 14}},
+          {"ref": "foam_lace", "type": "library://builtin/edge_detect.sbs#edge_detect", "params": {"edge_width": 1.5, "edge_roundness": 3.0, "invert": true}},
+          {"ref": "foam_current", "type": "library://builtin/noise_liquid.sbs#liquid", "params": {"scale": 5, "warp_intensity": 0.55}},
+          {"ref": "foam_foam", "type": "library://builtin/multi_directional_warp.sbs#multi_directional_warp_grayscale", "params": {"intensity": 28.0, "directions": 1}},
+          {"ref": "foam_fade", "type": "library://builtin/blur_hq.sbs#blur_hq_grayscale", "params": {"Intensity": 1.1}}
+        ],
+        "connections": [
+          {"from": "foam_bubbles.output", "to": "foam_lace.input"},
+          {"from": "foam_lace.output", "to": "foam_foam.input"},
+          {"from": "foam_current.output", "to": "foam_foam.intensity_input"},
+          {"from": "foam_foam.output", "to": "foam_fade.Source"}
+        ]
+      }
+    },
+    {
+      "id": "portal_swirl_ribbons",
+      "title": "Vortex Ribbons",
+      "aliases": ["漩涡", "传送门", "魔法", "能量", "风格化"],
+      "category": "effects",
+      "difficulty": "intermediate",
+      "tags": ["magic", "stylized", "portal", "vortex", "energy", "vfx"],
+      "uses_library_nodes": true,
+      "description": "Distort repeated ramps with a centered swirl. Select a narrow value interval to isolate luminous ribbons.",
+      "tunable_parameters": [
+        {"node_ref": "portal_thread", "param": "Tiling", "role": "Ribbon count", "suggested_range": [3, 16]},
+        {"node_ref": "portal_spin", "param": "amount", "role": "Rotation strength", "suggested_range": [1, 10]},
+        {"node_ref": "portal_arc", "param": "range", "role": "Ribbon width", "suggested_range": [0.04, 0.3]}
+      ],
+      "outputs": {"emissive": "portal_arc.output", "glow": "portal_halo.Blur_HQ"},
+      "recommended_wiring": {"emissive_out": "portal_arc.output -> ribbon emission", "glow_out": "portal_halo.Blur_HQ -> halo opacity"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Vortex Ribbons",
+        "auto_layout": true,
+        "frame": {"title": "Vortex Ribbons", "color": [0.28, 0.23, 0.61, 0.35], "description": "Distort repeated ramps with a centered swirl. Select a narrow value interval to isolate luminous ribbons."},
+        "nodes": [
+          {"ref": "portal_thread", "type": "library://builtin/gradient_linear_2.sbs#gradient_linear_2", "params": {"Tiling": 8}},
+          {"ref": "portal_spin", "type": "library://builtin/swirl.sbs#swirl_grayscale", "params": {"amount": 5.0, "matrix22": [1.0, 0.0, 0.0, 1.0]}},
+          {"ref": "portal_arc", "type": "library://builtin/histogram_select.sbs#histogram_select", "params": {"position": 0.55, "range": 0.12, "constrast": 0.7}},
+          {"ref": "portal_halo", "type": "library://builtin/blur_hq.sbs#blur_hq_grayscale", "params": {"Intensity": 3.0}}
+        ],
+        "connections": [
+          {"from": "portal_thread.Simple_Gradient_2", "to": "portal_spin.input"},
+          {"from": "portal_spin.output", "to": "portal_arc.input"},
+          {"from": "portal_arc.output", "to": "portal_halo.Source"}
+        ]
+      }
+    },
+    {
+      "id": "frost_ice_shards",
+      "title": "Frosted Ice Shards",
+      "aliases": ["冰霜", "冰晶", "冰面", "冰花"],
+      "category": "effects",
+      "difficulty": "intermediate",
+      "tags": ["frozen", "frost", "ice", "shards", "roughness"],
+      "uses_library_nodes": true,
+      "description": "Select narrow bright planes from crystal noise and soften along one direction for an etched ice finish.",
+      "tunable_parameters": [
+        {"node_ref": "frost_planes", "param": "scale", "role": "Crystal count", "suggested_range": [1, 6]},
+        {"node_ref": "frost_etch", "param": "Position", "role": "Frost coverage", "suggested_range": [0.25, 0.65]},
+        {"node_ref": "frost_tails", "param": "Angle", "role": "Growth direction", "suggested_range": [0, 1]}
+      ],
+      "outputs": {"roughness": "frost_matte.output", "mask": "frost_etch.Output"},
+      "recommended_wiring": {"roughness_out": "frost_matte.output -> glass roughness", "mask_out": "frost_etch.Output -> milky frost tint"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Frosted Ice Shards",
+        "auto_layout": true,
+        "frame": {"title": "Frosted Ice Shards", "color": [0.28, 0.23, 0.61, 0.35], "description": "Select narrow bright planes from crystal noise and soften along one direction for an etched ice finish."},
+        "nodes": [
+          {"ref": "frost_planes", "type": "library://builtin/noise_crystal_2.sbs#crystal_2", "params": {"scale": 2}},
+          {"ref": "frost_etch", "type": "library://builtin/histogram_scan.sbs#histogram_scan", "params": {"Position": 0.38, "Contrast": 0.8}},
+          {"ref": "frost_tails", "type": "library://builtin/anisotropic_blur.sbs#anisotropic_blur_grayscale", "params": {"Intensity": 3.0, "Anisotropy": 0.9, "Angle": 0.18}},
+          {"ref": "frost_matte", "type": "library://builtin/histogram_range.sbs#histogram_range", "params": {"range": 0.55, "position": 0.42}}
+        ],
+        "connections": [
+          {"from": "frost_planes.output", "to": "frost_etch.Input_1"},
+          {"from": "frost_etch.Output", "to": "frost_tails.Source"},
+          {"from": "frost_tails.Anisotropic_Blur", "to": "frost_matte.input"}
+        ]
+      }
+    },
+    {
+      "id": "rain_runoff_mask",
+      "title": "Rain Runoff Trails",
+      "aliases": ["雨痕", "水渍", "流挂", "潮湿", "玻璃"],
+      "category": "effects",
+      "difficulty": "starter",
+      "tags": ["rain", "leaks", "wet", "grunge", "dripping", "glass"],
+      "uses_library_nodes": true,
+      "description": "Separate narrow rain paths from the damp fringe. Lower roughness inside the wet mask.",
+      "tunable_parameters": [
+        {"node_ref": "rain_drips", "param": "drip_length", "role": "Streak length", "suggested_range": [12, 100]},
+        {"node_ref": "rain_streams", "param": "Position", "role": "Wet coverage", "suggested_range": [0.3, 0.7]},
+        {"node_ref": "rain_damp", "param": "Intensity", "role": "Fringe width", "suggested_range": [0.5, 5]}
+      ],
+      "outputs": {"wet": "rain_streams.Output", "fringe": "rain_damp.Blur_HQ"},
+      "recommended_wiring": {"wet_out": "rain_streams.Output -> wet roughness blend opacity", "fringe_out": "rain_damp.Blur_HQ -> damp diffuse tint"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Rain Runoff Trails",
+        "auto_layout": true,
+        "frame": {"title": "Rain Runoff Trails", "color": [0.28, 0.23, 0.61, 0.35], "description": "Separate narrow rain paths from the damp fringe. Lower roughness inside the wet mask."},
+        "nodes": [
+          {"ref": "rain_drips", "type": "library://builtin/grunge_leaks.sbs#grunge_leaks", "params": {"balance": 0.48, "contrast": 0.25, "drip_length": 24.0}},
+          {"ref": "rain_streams", "type": "library://builtin/histogram_scan.sbs#histogram_scan", "params": {"Position": 0.52, "Contrast": 0.72}},
+          {"ref": "rain_damp", "type": "library://builtin/blur_hq.sbs#blur_hq_grayscale", "params": {"Intensity": 2.0}}
+        ],
+        "connections": [
+          {"from": "rain_drips.output", "to": "rain_streams.Input_1"},
+          {"from": "rain_streams.Output", "to": "rain_damp.Source"}
+        ]
+      }
+    },
+    {
+      "id": "hex_energy_shield",
+      "title": "Hex Energy Shield",
+      "aliases": ["科幻", "蜂窝", "六边形", "护盾", "发光"],
+      "category": "industrial",
+      "difficulty": "starter",
+      "tags": ["sci-fi", "hex", "shield", "honeycomb", "emission"],
+      "uses_library_nodes": true,
+      "description": "Keep the plate interiors separate from the luminous honeycomb grid. Tint the blur with a cooler hue.",
+      "tunable_parameters": [
+        {"node_ref": "hex_panels", "param": "Tiling", "role": "Honeycomb repeats", "suggested_range": [1, 8]},
+        {"node_ref": "hex_panels", "param": "Interstice_Width", "role": "Gap width", "suggested_range": [0.03, 0.25]},
+        {"node_ref": "hex_bloom", "param": "Intensity", "role": "Glow radius", "suggested_range": [1, 8]}
+      ],
+      "outputs": {"emissive": "hex_grid.Invert_Grayscale", "glow": "hex_bloom.Blur_HQ", "plates": "hex_panels.output"},
+      "recommended_wiring": {"emissive_out": "hex_grid.Invert_Grayscale -> energy lines", "glow_out": "hex_bloom.Blur_HQ -> bloom mask", "plates_out": "hex_panels.output -> solid panel mask"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Hex Energy Shield",
+        "auto_layout": true,
+        "frame": {"title": "Hex Energy Shield", "color": [0.14, 0.38, 0.52, 0.35], "description": "Keep the plate interiors separate from the luminous honeycomb grid. Tint the blur with a cooler hue."},
+        "nodes": [
+          {"ref": "hex_panels", "type": "library://builtin/pattern_alveolus.sbs#alveolus", "params": {"Gradient_Filled_Cells": true, "Tiling": 3, "Interstice_Width": 0.1}},
+          {"ref": "hex_grid", "type": "library://builtin/invert.sbs#invert_grayscale", "params": {"invert": true}},
+          {"ref": "hex_bloom", "type": "library://builtin/blur_hq.sbs#blur_hq_grayscale", "params": {"Intensity": 3.0}}
+        ],
+        "connections": [
+          {"from": "hex_panels.output", "to": "hex_grid.Source"},
+          {"from": "hex_grid.Invert_Grayscale", "to": "hex_bloom.Source"}
+        ]
+      }
+    },
+    {
+      "id": "vent_diamond_grille",
+      "title": "Expanded Metal Grille",
+      "aliases": ["金属网", "通风口", "菱形网", "格栅"],
+      "category": "industrial",
+      "difficulty": "starter",
+      "tags": ["mesh", "vent", "grille", "perforated", "metal", "opacity"],
+      "uses_library_nodes": true,
+      "description": "Use the lattice mask for alpha testing. Keep rounded bars on a separate height branch.",
+      "tunable_parameters": [
+        {"node_ref": "vent_mesh", "param": "Tiling", "role": "Diamond density", "suggested_range": [2, 10]},
+        {"node_ref": "vent_bars", "param": "Position", "role": "Bar coverage", "suggested_range": [0.3, 0.7]},
+        {"node_ref": "vent_lip", "param": "distance", "role": "Wire bevel", "suggested_range": [0.005, 0.04]}
+      ],
+      "outputs": {"opacity": "vent_bars.Output", "height": "vent_lip.height"},
+      "recommended_wiring": {"opacity_out": "vent_bars.Output -> grille cutout", "height_out": "vent_lip.height -> rounded wire relief"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Expanded Metal Grille",
+        "auto_layout": true,
+        "frame": {"title": "Expanded Metal Grille", "color": [0.14, 0.38, 0.52, 0.35], "description": "Use the lattice mask for alpha testing. Keep rounded bars on a separate height branch."},
+        "nodes": [
+          {"ref": "vent_mesh", "type": "library://builtin/pattern_mesh_1.sbs#mesh_1", "params": {"Tiling": 5, "Rotate_45_Degrees": true}},
+          {"ref": "vent_bars", "type": "library://builtin/histogram_scan.sbs#histogram_scan", "params": {"Position": 0.5, "Contrast": 0.9}},
+          {"ref": "vent_lip", "type": "library://builtin/bevel.sbs#bevel", "params": {"distance": 0.018, "smoothing": 0.22}}
+        ],
+        "connections": [
+          {"from": "vent_mesh.output", "to": "vent_bars.Input_1"},
+          {"from": "vent_bars.Output", "to": "vent_lip.input"}
+        ]
+      }
+    },
+    {
+      "id": "hull_access_panels",
+      "title": "Sci-fi Access Panels",
+      "aliases": ["科幻", "舰体", "装甲板", "分件", "硬表面"],
+      "category": "industrial",
+      "difficulty": "intermediate",
+      "tags": ["sci-fi", "hull", "panel", "hard", "surface", "bevel"],
+      "uses_library_nodes": true,
+      "description": "Irregular rectangular hatches have a separate recessed gasket and per-panel value. Use low amplitude for hull paint variation.",
+      "tunable_parameters": [
+        {"node_ref": "hull_plates", "param": "amount_x", "role": "Columns", "suggested_range": [3, 12]},
+        {"node_ref": "hull_plates", "param": "amount_y", "role": "Rows", "suggested_range": [4, 16]},
+        {"node_ref": "hull_plates", "param": "interstice_thickness", "role": "Gasket width", "suggested_range": [0.02, 0.16]}
+      ],
+      "outputs": {"height": "hull_lip.height", "seam": "hull_gasket.Invert_Grayscale", "palette": "hull_id.output"},
+      "recommended_wiring": {"height_out": "hull_lip.height -> panel bevel", "seam_out": "hull_gasket.Invert_Grayscale -> rubber gasket roughness", "palette_out": "hull_id.output -> per-panel paint variation"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Sci-fi Access Panels",
+        "auto_layout": true,
+        "frame": {"title": "Sci-fi Access Panels", "color": [0.14, 0.38, 0.52, 0.35], "description": "Irregular rectangular hatches have a separate recessed gasket and per-panel value. Use low amplitude for hull paint variation."},
+        "nodes": [
+          {"ref": "hull_plates", "type": "library://builtin/pattern_tile_random_2.sbs#tile_random_2", "params": {"amount_x": 6, "amount_y": 8, "interstice_thickness": 0.055, "round_corners_radius": 0.08}},
+          {"ref": "hull_lip", "type": "library://builtin/bevel.sbs#bevel", "params": {"distance": 0.022, "smoothing": 0.2}},
+          {"ref": "hull_gasket", "type": "library://builtin/invert.sbs#invert_grayscale", "params": {"invert": true}},
+          {"ref": "hull_id", "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_random_grayscale", "params": {}}
+        ],
+        "connections": [
+          {"from": "hull_plates.output", "to": "hull_lip.input"},
+          {"from": "hull_plates.output", "to": "hull_gasket.Source"},
+          {"from": "hull_plates.flood_fill_data1", "to": "hull_id.input"}
+        ]
+      }
+    },
+    {
+      "id": "foil_crumpled_relief",
+      "title": "Crumpled Foil",
+      "aliases": ["锡纸", "金箔", "褶皱", "包装"],
+      "category": "finishes",
+      "difficulty": "starter",
+      "tags": ["foil", "crumple", "packaging", "metal", "relief"],
+      "uses_library_nodes": true,
+      "description": "Keep angular folds for height and threshold only the sharpest ridges to vary gloss.",
+      "tunable_parameters": [
+        {"node_ref": "foil_fold", "param": "scale", "role": "Fold frequency", "suggested_range": [1, 5]},
+        {"node_ref": "foil_fold", "param": "warp_intensity", "role": "Buckling", "suggested_range": [0.05, 0.8]},
+        {"node_ref": "foil_soft", "param": "Intensity", "role": "Crease softness", "suggested_range": [0.1, 1.5]}
+      ],
+      "outputs": {"height": "foil_soft.Blur_HQ", "mask": "foil_ridge.Output"},
+      "recommended_wiring": {"height_out": "foil_soft.Blur_HQ -> shallow foil normal source", "mask_out": "foil_ridge.Output -> polished crease mask"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Crumpled Foil",
+        "auto_layout": true,
+        "frame": {"title": "Crumpled Foil", "color": [0.5, 0.32, 0.15, 0.35], "description": "Keep angular folds for height and threshold only the sharpest ridges to vary gloss."},
+        "nodes": [
+          {"ref": "foil_fold", "type": "library://builtin/noise_creased.sbs#creased", "params": {"scale": 2, "warp_intensity": 0.28}},
+          {"ref": "foil_soft", "type": "library://builtin/blur_hq.sbs#blur_hq_grayscale", "params": {"Intensity": 0.35}},
+          {"ref": "foil_ridge", "type": "library://builtin/histogram_scan.sbs#histogram_scan", "params": {"Position": 0.42, "Contrast": 0.6}}
+        ],
+        "connections": [
+          {"from": "foil_fold.output", "to": "foil_soft.Source"},
+          {"from": "foil_soft.Blur_HQ", "to": "foil_ridge.Input_1"}
+        ]
+      }
+    },
+    {
+      "id": "marble_vein_inlay",
+      "title": "Marble Vein Inlay",
+      "aliases": ["大理石", "矿脉", "玉石", "石材", "镶金"],
+      "category": "finishes",
+      "difficulty": "starter",
+      "tags": ["marble", "stone", "veins", "gold", "inlay"],
+      "uses_library_nodes": true,
+      "description": "Select a narrow band in flowing noise. Split polished mineral inlays from the softer pigment bleed.",
+      "tunable_parameters": [
+        {"node_ref": "marble_flow", "param": "scale", "role": "Vein density", "suggested_range": [3, 14]},
+        {"node_ref": "marble_flow", "param": "warp_intensity", "role": "Folding", "suggested_range": [0.2, 0.9]},
+        {"node_ref": "marble_vein", "param": "range", "role": "Vein width", "suggested_range": [0.015, 0.12]}
+      ],
+      "outputs": {"mask": "marble_vein.output", "bleed": "marble_bleed.Blur_HQ"},
+      "recommended_wiring": {"mask_out": "marble_vein.output -> mineral inlay opacity", "bleed_out": "marble_bleed.Blur_HQ -> soft tint around veins"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Marble Vein Inlay",
+        "auto_layout": true,
+        "frame": {"title": "Marble Vein Inlay", "color": [0.5, 0.32, 0.15, 0.35], "description": "Select a narrow band in flowing noise. Split polished mineral inlays from the softer pigment bleed."},
+        "nodes": [
+          {"ref": "marble_flow", "type": "library://builtin/noise_liquid.sbs#liquid", "params": {"scale": 6, "warp_intensity": 0.62}},
+          {"ref": "marble_vein", "type": "library://builtin/histogram_select.sbs#histogram_select", "params": {"position": 0.49, "range": 0.045, "constrast": 0.68}},
+          {"ref": "marble_bleed", "type": "library://builtin/blur_hq.sbs#blur_hq_grayscale", "params": {"Intensity": 2.4}}
+        ],
+        "connections": [
+          {"from": "marble_flow.output", "to": "marble_vein.input"},
+          {"from": "marble_vein.output", "to": "marble_bleed.Source"}
+        ]
+      }
+    },
+    {
+      "id": "paper_handmade_pulp",
+      "title": "Handmade Paper Fibers",
+      "aliases": ["纸张", "纤维", "羊皮纸", "手工纸", "水彩"],
+      "category": "finishes",
+      "difficulty": "starter",
+      "tags": ["paper", "pulp", "fibers", "parchment", "watercolor"],
+      "uses_library_nodes": true,
+      "description": "Isolate long pulp fibers over a matte sheet. Use the restrained relief for normal detail and the raw fiber mask for flecks.",
+      "tunable_parameters": [
+        {"node_ref": "paper_threads", "param": "scale", "role": "Fiber size", "suggested_range": [1, 5]},
+        {"node_ref": "paper_threads", "param": "lines_number", "role": "Fiber count", "suggested_range": [6, 40]},
+        {"node_ref": "paper_relief", "param": "range", "role": "Relief amplitude", "suggested_range": [0.05, 0.35]}
+      ],
+      "outputs": {"height": "paper_relief.output", "mask": "paper_threads.output"},
+      "recommended_wiring": {"height_out": "paper_relief.output -> fine paper relief", "mask_out": "paper_threads.output -> fiber specks over paper tint"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Handmade Paper Fibers",
+        "auto_layout": true,
+        "frame": {"title": "Handmade Paper Fibers", "color": [0.5, 0.32, 0.15, 0.35], "description": "Isolate long pulp fibers over a matte sheet. Use the restrained relief for normal detail and the raw fiber mask for flecks."},
+        "nodes": [
+          {"ref": "paper_threads", "type": "library://builtin/noise_messy_fibers_1_v2.sbs#messy_fibers_1", "params": {"scale": 2, "lines_number": 22.0, "angle_random": 0.85}},
+          {"ref": "paper_soft", "type": "library://builtin/blur_hq.sbs#blur_hq_grayscale", "params": {"Intensity": 0.55}},
+          {"ref": "paper_relief", "type": "library://builtin/histogram_range.sbs#histogram_range", "params": {"range": 0.18, "position": 0.5}}
+        ],
+        "connections": [
+          {"from": "paper_threads.output", "to": "paper_soft.Source"},
+          {"from": "paper_soft.Blur_HQ", "to": "paper_relief.input"}
+        ]
+      }
+    },
+    {
+      "id": "moss_patch_clusters",
+      "title": "Moss Colony Islands",
+      "aliases": ["苔藓", "青苔", "植被", "生长"],
+      "category": "organic",
+      "difficulty": "intermediate",
+      "tags": ["moss", "organic", "growth", "forest", "mask"],
+      "uses_library_nodes": true,
+      "description": "Break the edges of broad humid patches with smaller pores. Multiply coverage by a cavity mask to settle moss in joints.",
+      "tunable_parameters": [
+        {"node_ref": "moss_islands", "param": "scale", "role": "Colony spacing", "suggested_range": [2, 12]},
+        {"node_ref": "moss_fray", "param": "Intensity", "role": "Edge breakup", "suggested_range": [0.1, 4.0]},
+        {"node_ref": "moss_cover", "param": "Position", "role": "Spread", "suggested_range": [0.3, 0.8]}
+      ],
+      "inputs": {"dirt_mask": {"multiply": "mask"}},
+      "outputs": {"mask": "moss_cover.Output", "height": "moss_pores.output"},
+      "recommended_wiring": {"mask_out": "moss_cover.Output -> moss coverage", "height_out": "moss_pores.output -> fine relief inside moss only"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Moss Colony Islands",
+        "auto_layout": true,
+        "frame": {"title": "Moss Colony Islands", "color": [0.23, 0.42, 0.17, 0.35], "description": "Break the edges of broad humid patches with smaller pores. Multiply coverage by a cavity mask to settle moss in joints."},
+        "nodes": [
+          {"ref": "moss_islands", "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise", "params": {"scale": 4}},
+          {"ref": "moss_pores", "type": "library://builtin/noise_bnw_spots_2_v2.sbs#bnw_spots_2", "params": {"scale": 3}},
+          {"ref": "moss_fray", "type": "library://builtin/slope_blur.sbs#slope_blur_grayscale_2", "params": {"Samples": 8, "Intensity": 2.0, "mode": 6}},
+          {"ref": "moss_cover", "type": "library://builtin/histogram_scan.sbs#histogram_scan", "params": {"Position": 0.55, "Contrast": 0.82}}
+        ],
+        "connections": [
+          {"from": "moss_islands.output", "to": "moss_fray.Source"},
+          {"from": "moss_pores.output", "to": "moss_fray.Effect"},
+          {"from": "moss_fray.Slope_Blur", "to": "moss_cover.Input_1"}
+        ]
+      }
+    },
+    {
+      "id": "coral_porous_skeleton",
+      "title": "Porous Coral Skeleton",
+      "aliases": ["珊瑚", "海绵", "多孔", "骨骼"],
+      "category": "organic",
+      "difficulty": "intermediate",
+      "tags": ["coral", "porous", "sponge", "reef", "bone"],
+      "uses_library_nodes": true,
+      "description": "Build a pitted organic surface from distorted cells. Reuse the pore mask for contrasting cavity pigment.",
+      "tunable_parameters": [
+        {"node_ref": "coral_colony", "param": "scale", "role": "Pore count", "suggested_range": [8, 32]},
+        {"node_ref": "coral_colony", "param": "disorder", "role": "Cell distortion", "suggested_range": [0.1, 0.8]},
+        {"node_ref": "coral_lip", "param": "distance", "role": "Ridge rolloff", "suggested_range": [0.005, 0.03]}
+      ],
+      "outputs": {"height": "coral_lip.height", "mask": "coral_pits.Output"},
+      "recommended_wiring": {"height_out": "coral_lip.height -> raised coral walls", "mask_out": "coral_pits.Output -> cavity pigment"},
+      "batch_dsl": {
+        "undo_label": "Recipe: Porous Coral Skeleton",
+        "auto_layout": true,
+        "frame": {"title": "Porous Coral Skeleton", "color": [0.23, 0.42, 0.17, 0.35], "description": "Build a pitted organic surface from distorted cells. Reuse the pore mask for contrasting cavity pigment."},
+        "nodes": [
+          {"ref": "coral_colony", "type": "library://builtin/noise_cells_1_v2.sbs#cells_1", "params": {"scale": 16, "disorder": 0.38}},
+          {"ref": "coral_pits", "type": "library://builtin/histogram_scan.sbs#histogram_scan", "params": {"Position": 0.15, "Contrast": 0.75}},
+          {"ref": "coral_walls", "type": "library://builtin/invert.sbs#invert_grayscale", "params": {"invert": true}},
+          {"ref": "coral_lip", "type": "library://builtin/bevel.sbs#bevel", "params": {"distance": 0.014, "smoothing": 0.22}}
+        ],
+        "connections": [
+          {"from": "coral_colony.output", "to": "coral_pits.Input_1"},
+          {"from": "coral_pits.Output", "to": "coral_walls.Source"},
+          {"from": "coral_walls.Invert_Grayscale", "to": "coral_lip.input"}
+        ]
+      }
+    }
+  ]
+}

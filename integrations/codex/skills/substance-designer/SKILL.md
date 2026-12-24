@@ -1,0 +1,70 @@
+---
+name: substance-designer
+description: Build, inspect, organize, and QA procedural PBR material graphs in Adobe Substance 3D Designer via MCP.
+---
+
+<!-- Generated from knowledge/ (digest: 6d9062c31277) by scripts/sync_knowledge.py. Do not edit directly. -->
+
+# Substance Designer PBR Procedural Material Best Practices
+
+## 1. Height-First Procedural Pipeline
+
+Always build procedural PBR materials from **structure to surface**:
+
+1. **Macro Silhouette (Height)**: Primary tiles, bricks, planks, stone slabs, or fabric weave (`Tile Generator` / `Tile Sampler` / `Shape` / `Splatter`).
+2. **Meso Breakup (Height)**: Edge chipping, bevels, cracks, mortar depth, directional warp, and `Slope Blur Grayscale` (mode `Min` for rock/brick erosion).
+3. **Micro Surface Detail (Height)**: High-frequency grain, pores, noise blended at low opacity (`0.03–0.12`).
+4. **Derived Maps**: Feed the finalized Height map into `Normal`, `Ambient Occlusion`, and `Curvature` so all surface lighting stays physically aligned.
+5. **BaseColor (Albedo)**: Drive color gradients (`Gradient Map`) and color blends using Height, AO, Curvature, and Flood Fill random grayscale masks. Keep dielectric albedo luminance within `[0.04, 0.85]` (avoid pure black or clipped white).
+6. **Roughness**: Invert or remap Cavity/AO/Wear masks so recessed grime is rougher (`0.70–0.92`) and worn/polished edges are smoother (`0.25–0.55`).
+7. **Metallic**: Keep strictly near `0.0` for dielectrics and `1.0` for bare metals; avoid arbitrary mid-gray values except at oxidized transitions.
+
+## 2. Visual + Quantitative QA Loop
+
+- Build in modular batches (`sd_build_graph_batch` with `dry_run=true` first, then `dry_run=false`) wrapped in labeled Frames.
+- After finishing Height, inspect with `sd_preview_node` AND run `sd_analyze_texture(checks=["histogram", "tiling"])` to confirm usable dynamic range and seamless borders.
+- Before final delivery, call `sd_preview_contact_sheet` across all PBR outputs and run `sd_analyze_texture(checks=["normal", "tiling"])` on the Normal output.
+
+## 3. Reusable Community Subgraph Recipe Library
+
+Instead of authoring boilerplate node chains from scratch, query the built-in recipe catalog (`sd_list_recipes` / `sd_get_recipe` or `sd://recipes/index`):
+
+- **Categories**: `masonry` (brick wall, cobblestone paving, ashlar stone blocks), `wood` (wood planks, tree bark), `metal` (edge wear mask, brushed metal anisotropy, rust/patina mask), `fabric` (woven textile, heavy canvas, pebbled leather), `terrain` (eroded rocky terrain, sand dunes/ripples, cracked mud), `wall` (plaster/stucco, poured concrete formwork, glazed ceramic tiles), and `pbr_utility` (atomic height-to-maps, Normal+HBAO+Curvature hub, cavity dirt mask).
+- **Composable Workflow**:
+  1. Refresh the local builtin node catalog once with `sd_refresh_node_catalog`.
+  2. Pick a primary Height recipe (e.g., `brick_wall_height`, `poured_concrete_wall_height`, `cobblestone_paving_height`) and preflight its `batch_dsl` with `sd_build_graph_batch(dry_run=true)` before committing.
+  3. Chain with `pbr_height_to_ao_curvature` and `surface_dirt_cavity_mask` (or `metal_edge_wear_mask` / `metal_rust_patina_mask`) by connecting the existing height node (`existing:<node_id>.<pin>`) according to each recipe's `recommended_wiring`.
+  4. Use each recipe's `tunable_parameters` metadata to customize proportions or expose clean user controls via `sd_expose_parameter`.
+
+---
+
+# Substance 3D Designer MCP & API Conventions
+
+## 1. Node Identity & Schema Verification
+
+- **Atomic nodes**: `sbs::compositing::<id>` (e.g. `sbs::compositing::blend`, `sbs::compositing::uniform`, `sbs::compositing::output`).
+- **Library nodes**: Always use the disambiguated URI `library://<alias>/<rel_pkg.sbs>#<graph_id>` (e.g. `library://builtin/pattern_tile_generator.sbs#tile_generator`, never an ambiguous bare graph name).
+- Always run `sd_search_nodes` + `sd_inspect_node_schema` before referencing pins or parameters; identifiers are case-sensitive (`Samples`, `Intensity`, `Source`, `Effect`).
+
+## 2. Strict Revisions, Idempotency & Recovery
+
+- Every write on an existing graph or package requires `expected_revision` from `sd_get_graph_summary` / `sd_list_packages`.
+- If a write returns `STALE_TARGET`, refresh the summary to preserve manual or concurrent edits and re-plan.
+- If a write returns `OUTCOME_UNKNOWN` or disconnects mid-flight, **never blindly retry** — call `sd_get_operation_status(instance_id, operation_id)` first.
+- Use `sd_disconnect_nodes(mode="single", ...)` by default; only pass `mode="all"` when intentionally clearing every edge on a pin.
+
+## Recipe workflow
+
+- Search with `sd_list_recipes(query="风格化 发光")` or a short English query. Space-separated terms must all match. Use `category="stylized"` for the core illustration set and `query="stylized"` to include effects.
+- Start with the default compact list (5 results). Follow `next_offset` only when needed. Use `sd_get_recipe(recipe_id=..., detail="summary")` for control keys, defaults, allowed ranges and output pins.
+- Request `sd_get_recipe(recipe_id=..., thumbnail=true)` only for visual selection. It returns one offline grayscale sample plus compact metadata. Check the port and sample height. Custom edits need a live preview.
+- For 2–8 parts, preflight `sd_compose_recipes(recipes=["brick_wall_height","surface_dirt_cavity_mask","moss_patch_clusters"], graph_id=..., expected_revision=..., dry_run=true)`. Order sources first. Read summary inputs, check links and independent parts. Resolve ambiguous inputs with e.g. `links={"r3.height":"r1.height"}`. Commit once with a unique operation ID and unchanged revision.
+- For a standard recipe, refresh the builtin catalog if needed and call `sd_apply_recipe(recipe_id=..., graph_id=..., expected_revision=..., overrides={"brick_tiles.x_amount": 6}, dry_run=true)` using only controls declared by that recipe. Omit overrides for defaults. Inspect the plan before committing with the same revision, `dry_run=false` and a unique operation ID. The returned `outputs` map contains existing-node endpoints for later batches.
+- Request `detail="full"` only for custom wiring or topology. Pass the fields inside `batch_dsl` to `sd_build_graph_batch`, first in dry-run mode. Rename duplicate refs and replace placeholder inputs when combining graphs. An inspect-only client must stop before authoring.
+- Palette and emission masks are grayscale. Choose colors and emission strength downstream. Preview the intended output, inspect seams and contrast, then tune. See `knowledge/material-recipes/README.md` in the source checkout for the preview sheet.
+
+## 3. `$outputsize`, Annotations, and Function-Only Properties
+
+- `$outputsize` always requires `{"mode": "absolute" | "relative_to_parent" | "relative_to_input", "value": [w, h]}`. Absolute axes must be powers of 2 `<= 4096` and are automatically encoded to log2 `int2`.
+- Output node `identifier`, `label`, `group`, and `usages` belong to `annotations`, not `params`.
+- Properties with `function_only=true` or `has_function_graph=true` reject constant overwrites (`FUNCTION_ONLY`).

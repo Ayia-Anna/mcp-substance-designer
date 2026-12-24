@@ -1,0 +1,12 @@
+[tool.uv.workspace]
+members = ["packages/sd-mcp-server"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = [
+    ".",
+    "packages/sd-mcp-server/src",
+    "packages/sd-mcp-plugin/sd_mcp_bridge",
+]

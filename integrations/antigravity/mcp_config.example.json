@@ -1,0 +1,23 @@
+{
+  "mcpServers": {
+    "substance_designer": {
+      "command": "E:/Github/SubstanceDesignerMCP/.venv/Scripts/sd-mcp-server.exe",
+      "args": ["--transport", "stdio", "--host", "127.0.0.1", "--port", "9877"],
+      "timeoutSeconds": 60,
+      "enabledTools": [
+        "sd_list_instances",
+        "sd_get_status",
+        "sd_get_operation_status",
+        "sd_get_selection",
+        "sd_list_packages",
+        "sd_get_graph_summary",
+        "sd_list_recipes",
+        "sd_get_recipe"
+      ],
+      "env": {
+        "SD_MCP_PREVIEW_SIZE": "512",
+        "SD_MCP_LOG_LEVEL": "INFO"
+      }
+    }
+  }
+}
