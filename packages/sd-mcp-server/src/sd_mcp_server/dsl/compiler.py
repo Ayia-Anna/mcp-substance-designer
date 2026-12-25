@@ -4,6 +4,7 @@ from graphlib import CycleError, TopologicalSorter
 from typing import Any, Optional
 
 from ..catalog.index import NodeCatalog
+from ..catalog.atomic_nodes import NORMAL_URI, normal_params
 from ..layout.dag_layout import (
     DEFAULT_NODE_HEIGHT,
     DEFAULT_NODE_WIDTH,
@@ -160,6 +161,11 @@ def compile_batch_plan(
         if not isinstance(p_dict, dict):
             conflicts.append(f"Node '{ref}' params must be an object.")
             p_dict = {}
+        if uri == NORMAL_URI:
+            try:
+                p_dict = normal_params(p_dict)
+            except ValueError as exc:
+                conflicts.append(f"Node '{ref}': {exc}")
         if "$outputsize" in p_dict:
             _validate_outputsize(p_dict["$outputsize"], conflicts, ref)
 

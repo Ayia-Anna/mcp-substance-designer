@@ -29,7 +29,7 @@ def _atomic(node, pins, pin_id, spec):
         _value(
             param,
             "name",
-            {"angle": "mblurangle", "normalformat": "inversedy", "opacity_value": "opacitymult"}.get(
+            {"angle": "mblurangle", "opacity_value": "opacitymult"}.get(
                 key, key
             ),
         )
@@ -40,7 +40,7 @@ def _atomic(node, pins, pin_id, spec):
         if isinstance(value, list):
             tag = "Float4"
             value = " ".join(map(str, value))
-        elif key in {"normalformat", "colorswitch"}:
+        elif key in {"inversedy", "input2alpha", "colorswitch"}:
             tag = "Bool"
             value = int(value)
         elif key == "blendingmode":

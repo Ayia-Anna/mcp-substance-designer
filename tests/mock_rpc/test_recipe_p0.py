@@ -84,7 +84,7 @@ async def test_recipe_preflight_and_commit(server, tmp_path):
             recipe_id="pbr_height_to_maps",
             graph_id=created["graph_id"],
             expected_revision=created["revision"],
-            overrides={"normal_from_height.intensity": 4.5},
+            overrides={"normal_from_height.intensity": 4.5, "normal_from_height.inversedy": True},
         )
 
         async def apply(**extra):
@@ -122,6 +122,8 @@ async def test_recipe_preflight_and_commit(server, tmp_path):
         node = graph.getNodeFromId(node_id)
         prop = node.getPropertyFromId("intensity", plugin["env"].get_property_category().Input)
         assert node.getPropertyValue(prop).get() == 4.5
+        flip = node.getPropertyFromId("inversedy", plugin["env"].get_property_category().Input)
+        assert node.getPropertyValue(flip).get() is True
         assert get_recipe("pbr_height_to_maps")["batch_dsl"]["nodes"][2]["params"]["intensity"] == 2.0
         stale = await apply(dry_run=False, operation_id="stale")
         assert _parse_text_result(stale)["error_type"] == "STALE_TARGET"
@@ -183,3 +185,28 @@ async def test_bad_overrides_do_not_touch_bridge(server, monkeypatch):
         }
         result = await mcp.call_tool("sd_apply_recipe", payload)
         assert result.is_error
+
+def test_normal_control_boolean_and_legacy_conversion(tmp_path):
+    from sd_mcp_server.catalog import NodeCatalog
+    from sd_mcp_server.dsl import compile_batch_plan
+
+    catalog = NodeCatalog(tmp_path)
+    uri = "sbs::compositing::normal"
+    inputs = {p["id"]: p for p in catalog.get_entry(uri)["inputs"]}
+    assert "normalformat" not in inputs
+    assert inputs["inversedy"]["type"] == "bool" and inputs["inversedy"]["default"] is False
+
+    def plan(params):
+        return compile_batch_plan(nodes=[dict(ref="n", type=uri, params=params)],
+                                  connections=[], graph_summary={}, catalog=catalog)
+
+    for value in (False, True):
+        legacy = {"normalformat": int(value)}
+        assert plan(legacy)["compiled_payload"]["nodes"][0]["params"]["inversedy"] is value
+        assert "inversedy" not in legacy
+        recipe = prepare_recipe("pbr_height_to_maps", {"normal_from_height.normalformat": int(value)})
+        assert recipe["batch_dsl"]["nodes"][2]["params"]["inversedy"] is value
+    for params in ({"inversedy":1}, {"normalformat":2}, {"inversedy":False,"normalformat":1}):
+        assert not plan(params)["valid"]
+        with pytest.raises(BridgeRPCError):
+            prepare_recipe("pbr_height_to_maps", {"normal_from_height."+k:v for k,v in params.items()})

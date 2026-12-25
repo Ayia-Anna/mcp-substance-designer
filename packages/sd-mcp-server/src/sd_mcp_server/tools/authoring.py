@@ -6,6 +6,7 @@ from typing import Any, Literal, Optional
 from mcp.types import CallToolResult
 
 from ..catalog import NodeCatalog
+from ..catalog.atomic_nodes import NORMAL_URI, normal_params
 from ..dsl import compile_batch_plan
 from ..layout import (
     DEFAULT_NODE_HEIGHT,
@@ -187,7 +188,10 @@ def register_authoring_tools(
         if position is not None:
             payload["position"] = position
         if params is not None:
-            payload["params"] = params
+            try:
+                payload["params"] = normal_params(params) if type_uri == NORMAL_URI else params
+            except ValueError as exc:
+                return error_result(BridgeRPCError(ErrorCode.INVALID_PARAMS, "INVALID_PARAMS", str(exc)))
         if annotations is not None:
             payload["annotations"] = annotations
         return run_bridge_tool(lambda: client.call("graph.create_node", payload, instance_id=instance_id))

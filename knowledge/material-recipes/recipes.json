@@ -16,7 +16,7 @@
       "description": "100% atomic-node subgraph that converts a grayscale height base into Normal, remapped Roughness, and Gradient Map BaseColor. Works even before refreshing the builtin library catalog.",
       "tunable_parameters": [
         {"node_ref": "normal_from_height", "param": "intensity", "role": "Normal strength", "suggested_range": [0.5, 8.0]},
-        {"node_ref": "normal_from_height", "param": "normalformat", "role": "0=DirectX (UE), 1=OpenGL (Unity/Blender)", "suggested_range": [0, 1]},
+        {"node_ref": "normal_from_height", "param": "inversedy", "role": "false=DirectX (-Y), true=OpenGL (+Y)", "suggested_range": [false, true]},
         {"node_ref": "roughness_levels", "param": "leveloutlow", "role": "Minimum roughness floor", "suggested_range": [0.15, 0.65]},
         {"node_ref": "roughness_levels", "param": "levelouthigh", "role": "Maximum roughness ceiling", "suggested_range": [0.55, 0.95]}
       ],
@@ -51,7 +51,7 @@
           {
             "ref": "normal_from_height",
             "type": "sbs::compositing::normal",
-            "params": {"intensity": 2.0, "normalformat": 0}
+            "params": {"intensity": 2.0, "inversedy": false}
           },
           {
             "ref": "roughness_levels",
@@ -114,7 +114,7 @@
           {
             "ref": "hub_normal",
             "type": "sbs::compositing::normal",
-            "params": {"intensity": 3.0, "normalformat": 0}
+            "params": {"intensity": 3.0, "inversedy": false}
           },
           {
             "ref": "hub_hbao",
@@ -172,7 +172,7 @@
           {
             "ref": "dirt_normal",
             "type": "sbs::compositing::normal",
-            "params": {"intensity": 3.0, "normalformat": 0}
+            "params": {"intensity": 3.0, "inversedy": false}
           },
           {
             "ref": "dirt_ao",
@@ -645,7 +645,7 @@
           {
             "ref": "wear_normal",
             "type": "sbs::compositing::normal",
-            "params": {"intensity": 3.0, "normalformat": 0}
+            "params": {"intensity": 3.0, "inversedy": false}
           },
           {
             "ref": "wear_curvature",

@@ -23,6 +23,22 @@ def _param(pin_id: str, label: str, ptype: str, default: Any = None) -> dict[str
     }
 
 
+NORMAL_URI = "sbs::compositing::normal"
+
+
+def normal_params(params: dict[str, Any]) -> dict[str, Any]:
+    """Translate the legacy catalog field only for the atomic Normal node."""
+    result = dict(params)
+    if "normalformat" in result:
+        value = result.pop("normalformat")
+        if "inversedy" in result or type(value) is not int or value not in (0, 1):
+            raise ValueError("Use inversedy (boolean) or legacy normalformat (0 or 1), never both.")
+        result["inversedy"] = bool(value)
+    if "inversedy" in result and type(result["inversedy"]) is not bool:
+        raise ValueError("Normal inversedy must be boolean (false=DirectX, true=OpenGL).")
+    return result
+
+
 ATOMIC_NODES: list[dict[str, Any]] = [
     {
         "type_uri": "sbs::compositing::output",
@@ -235,7 +251,8 @@ ATOMIC_NODES: list[dict[str, Any]] = [
         "inputs": [
             _pin("input1", "Height Input", "grayscale"),
             _param("intensity", "Intensity", "float", 1.0),
-            _param("normalformat", "Normal Format (0=DirectX, 1=OpenGL)", "int", 0),
+            _param("inversedy", "Normal Format (false=DirectX, true=OpenGL)", "bool", False),
+            _param("input2alpha", "Alpha channel content", "bool", True),
         ],
         "outputs": [_pin("unique_filter_output", "Normal Output", "color")],
         "hide_in_library": False,

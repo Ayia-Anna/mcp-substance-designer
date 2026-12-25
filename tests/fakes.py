@@ -279,7 +279,8 @@ def _default_props_for_def(def_id: str) -> tuple[str, list[FakeProperty]]:
             *common_inputs,
             FakeProperty("input1", FakePropertyCategory.Input, "texture", connectable=True),
             FakeProperty("intensity", FakePropertyCategory.Input, "float", default=1.0),
-            FakeProperty("normalformat", FakePropertyCategory.Input, "int", default=0),
+            FakeProperty("inversedy", FakePropertyCategory.Input, "bool", default=False),
+            FakeProperty("input2alpha", FakePropertyCategory.Input, "bool", default=True),
             FakeProperty("unique_filter_output", FakePropertyCategory.Output, "texture", connectable=True),
         ]
     if def_id == "sbs::compositing::grayscaleconversion":

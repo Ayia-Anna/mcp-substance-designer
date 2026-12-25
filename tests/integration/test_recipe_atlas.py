@@ -98,3 +98,33 @@ def test_native_composed_recipes(tmp_path):
         with Image.open(work / "default" / f"atlas_{graph['id']}_result.png") as image:
             pixels = image.point(lambda v: v / 256).convert("L") if image.mode == "I;16" else image
             assert ImageStat.Stat(pixels).stddev[0] > 1, graph["id"]
+
+
+@pytest.mark.skipif(not os.getenv("SD_MCP_TEST_DESIGNER_DIR"), reason="Designer CLI fixture not configured")
+def test_normal_direction_in_native_designer(tmp_path):
+    import numpy as np
+    from sd_mcp_server.recipes.compose import compose_recipes
+
+    designer = Path(os.environ["SD_MCP_TEST_DESIGNER_DIR"])
+    graphs = []
+    for name, flip in (("dx", False), ("gl", True)):
+        recipe = compose_recipes(["brick_wall_height", {
+            "recipe_id":"pbr_height_to_maps", "overrides":{"normal_from_height.inversedy":flip}
+        }])
+        graphs.append(dict(id=name, batch_dsl=recipe["batch_dsl"],
+                           outputs={"normal":recipe["outputs"]["r2.normal"]}, color_outputs=["normal"]))
+    _package(graphs, designer / "resources/packages", tmp_path / "atlas.sbs")
+    root = ET.parse(tmp_path / "atlas.sbs")
+    flags = [p.find("paramValue/constantValueBool").get("v") for p in root.findall(".//parameter")
+             if p.find("name").get("v")=="inversedy"]
+    assert flags == ["0","1"]
+    sat = SATBackend(allowed_roots=[tmp_path], sat_dir=designer)
+    cooked = sat.cook_sbs_to_sbsar(sbs_path="atlas.sbs", output_dir=".")
+    sat.render_sbsar_variants(sbsar_path=cooked["output_sbsar"], output_dir=".", output_size_log2=9)
+    def rgb(name):
+        with Image.open(tmp_path / "default" / f"atlas_{name}_normal.png") as im:
+            return np.asarray(im.convert("RGB"), dtype=np.int16)
+    dx, gl = rgb("dx"), rgb("gl")
+    assert dx[...,1].std()>1
+    assert np.max(np.abs(dx[...,[0,2]]-gl[...,[0,2]]))<=1
+    assert np.max(np.abs(dx[...,1]+gl[...,1]-255))<=1

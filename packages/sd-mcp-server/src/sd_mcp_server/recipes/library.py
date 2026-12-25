@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..protocol import BridgeRPCError, ErrorCode
+from ..catalog.atomic_nodes import NORMAL_URI, normal_params
 
 PACKAGE_RECIPES_FILE = Path(__file__).resolve().parent / "recipes.json"
 # A wheel may live in a shallow installation directory without a source checkout.
@@ -127,7 +128,7 @@ def _controls(item):
         default = nodes[ref]["params"][key]
         result[f"{ref}.{key}"] = {
             "default": default,
-            "type": "integer" if type(default) is int else "number",
+            "type": {bool: "boolean", int: "integer"}.get(type(default), "number"),
             "range": list(control["suggested_range"]),
             "role": control["role"],
         }
@@ -187,7 +188,19 @@ def prepare_recipe(recipe_id, overrides):
     item = recipe_detail(recipe_id)
     controls = _controls(item)
     nodes = {node["ref"]: node for node in item["batch_dsl"]["nodes"]}
-    for name, value in (overrides or {}).items():
+    values = dict(overrides or {})
+    for ref, node in nodes.items():
+        legacy = f"{ref}.normalformat"
+        current = f"{ref}.inversedy"
+        if node["type"] == NORMAL_URI and current in controls and legacy in values:
+            params = {"normalformat": values.pop(legacy)}
+            if current in values:
+                params["inversedy"] = values[current]
+            try:
+                values[current] = normal_params(params)["inversedy"]
+            except ValueError as exc:
+                raise BridgeRPCError(ErrorCode.INVALID_PARAMS, "INVALID_PARAMS", str(exc)) from exc
+    for name, value in values.items():
         if name not in controls:
             raise BridgeRPCError(
                 ErrorCode.INVALID_PARAMS,
@@ -196,11 +209,15 @@ def prepare_recipe(recipe_id, overrides):
             )
         control = controls[name]
         lo, hi = control["range"]
-        if (
-            type(value) not in (int, float)
-            or not lo <= value <= hi
-            or (control["type"] == "integer" and type(value) is not int)
-        ):
+        if control["type"] == "boolean":
+            invalid = type(value) is not bool
+        else:
+            invalid = (
+                type(value) not in (int, float)
+                or not lo <= value <= hi
+                or (control["type"] == "integer" and type(value) is not int)
+            )
+        if invalid:
             raise BridgeRPCError(
                 ErrorCode.INVALID_PARAMS,
                 "INVALID_PARAMS",
@@ -210,7 +227,7 @@ def prepare_recipe(recipe_id, overrides):
         if isinstance(control["default"], list):
             # A single weave gap control keeps the X and Y spacing in sync.
             value = [float(value)] * len(control["default"])
-        elif control["type"] != "integer":
+        elif control["type"] == "number":
             value = float(value)
         nodes[ref]["params"][key] = value
     return item

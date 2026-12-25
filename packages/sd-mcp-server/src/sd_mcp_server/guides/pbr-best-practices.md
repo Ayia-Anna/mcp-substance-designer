@@ -1,4 +1,4 @@
-<!-- Generated from knowledge/ (digest: 8e4cdd3bf3cd) by scripts/sync_knowledge.py. Do not edit directly. -->
+<!-- Generated from knowledge/ (digest: 52afcedf080d) by scripts/sync_knowledge.py. Do not edit directly. -->
 
 # Substance Designer PBR Procedural Material Best Practices
 

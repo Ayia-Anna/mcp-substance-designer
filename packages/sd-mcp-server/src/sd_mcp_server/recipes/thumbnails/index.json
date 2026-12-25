@@ -2,19 +2,19 @@
   "pbr_height_to_maps": {
     "port": "roughness",
     "sample_height": "hull_access_panels",
-    "fingerprint": "c5175694eecad59cd33ca87884eca8b67f7675c13af081f667160c202c348df5",
+    "fingerprint": "7406f9642a05a7a0c80bd053e0d7fee52b336720276c460e81b575b9d05827bb",
     "sha256": "28c6b0a84060fe3aee995359caa358595fa270df1b91696641d5035d9e0499ca"
   },
   "pbr_height_to_ao_curvature": {
     "port": "ao",
     "sample_height": "hull_access_panels",
-    "fingerprint": "4e52b360245b3a17811ebd4d8a7477fe85422eeb3c2549c8762a6bbcb16ee3c4",
+    "fingerprint": "d08823f2f822a89e09740918269e7e210b62d25a19f6775efb79c932de3a15cc",
     "sha256": "3e27d82428796c90916d4d2f129aa3cbf39799c14380cf36a6c21ba7349f7045"
   },
   "surface_dirt_cavity_mask": {
     "port": "dirt_mask",
     "sample_height": "hull_access_panels",
-    "fingerprint": "1e7deb288f90430b3ffb3a195bf13a15d067a59fd41f908082e6e58ca7fd7b4d",
+    "fingerprint": "f803d05811b16d48973a21ebffe664c00eaafb3dde3b7d7c6e6b368e95f199fb",
     "sha256": "dc76d93af0e9a3c335f6b634055230bf07ddfd751d4f276fe0da212889f6f894"
   },
   "brick_wall_height": {
@@ -50,7 +50,7 @@
   "metal_edge_wear_mask": {
     "port": "wear_mask",
     "sample_height": null,
-    "fingerprint": "9584abb5b48bfb8177eb808b6cc0a9e224ec9e28aa3af7b1e8f31fd56e3e3c51",
+    "fingerprint": "1be3164d9693cfe4f0c14b1981b220af47529e3a8c407d8b8f83892ae0cb16a0",
     "sha256": "7206912af23fd62de239dff374760ed2edf8b47896a40747eb6fcf0e37774b56"
   },
   "brushed_metal_anisotropy": {
