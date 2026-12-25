@@ -771,7 +771,7 @@ sequenceDiagram
 - **坑**：3D View 底层采用 OpenGL/Direct3D/Vulkan 渲染窗口，不同显卡驱动下 `QWidget.grab()` 可能抓出纯黑图。
 - **解法**：实现三级截图回退机制：
   1. 优先尝试 `QOpenGLWidget.grabFramebuffer()`（如果目标控件是 OpenGLWidget）或 `widget.grab()`；
-  2. 纯黑可能是合法材质。默认禁用屏幕级抓取，[Qt 文档](https://doc.qt.io/qt-6/qscreen.html#grabWindow)指出它可能包含遮挡窗口的内容。只有用户明确允许且目标可见时才尝试，无法确认范围就跳过。
+  2. 纯黑可能是合法材质。禁用桌面抓取。sd_render_viewport 仅读取现有 3D 帧缓冲，失败时不回退到窗口或通道拼图。sd_get_3d_view_state 只读探测面板和 Qt 元数据，不调用动作、不抢焦点。
   3. 若仍失败（例如窗口被最小化），自动调用 `sd_preview_contact_sheet` 返回多通道拼图并在返回文本中告知原因。
 
 ### 9.8 预览计算性能保护

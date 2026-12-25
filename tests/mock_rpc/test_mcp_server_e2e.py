@@ -103,7 +103,7 @@ async def test_offline_then_online_full_phase1_workflow(tmp_path: Path) -> None:
             "sd_preview_node",
         }
         assert expected_phase1 <= tool_names
-        assert len(tool_names) == 42
+        assert len(tool_names) == 46
         assert "sd_execute_python" not in tool_names
 
         # 2. Plugin offline -> sd_get_status distinguishes server_online vs plugin_connected
@@ -330,7 +330,7 @@ async def test_stdio_subprocess_clean_stdout_handshake(tmp_path: Path) -> None:
         tools = await send("tools/list", {}, 2)
         names = {t["name"] for t in tools["tools"]}
         assert {"sd_get_status", "sd_preview_node", "sd_build_graph_batch", "sd_analyze_texture", "sd_sat_batch_render", "sd_list_recipes"} <= names
-        assert len(names) == 37 and "sd_apply_recipe" in names
+        assert len(names) == 41 and "sd_apply_recipe" in names
     finally:
         proc.stdin.close()
         try:

@@ -63,12 +63,12 @@ async def test_phase3_viewport_capture_fallback_delivery_and_developer_revocatio
     work_dir.mkdir()
     plugin = _start_plugin(state_dir, work_dir)
 
-    # Enable optional developer tool over stdio -> 42 core + 1 developer = 43 tools
+    # Enable optional developer tool over stdio -> 46 core + 1 developer = 47 tools
     cfg = ServerConfig(state_dir=state_dir, enable_developer_tools=True)
     mcp, client = create_server(cfg)
     try:
         tools = await mcp.list_tools()
-        assert len(tools) == 43
+        assert len(tools) == 47
         assert "sd_execute_python" in {t.name for t in tools}
 
         # 1. Create PBR package & graph
@@ -92,6 +92,16 @@ async def test_phase3_viewport_capture_fallback_delivery_and_developer_revocatio
         assert list(tmp_inst_dir.iterdir()) == []
 
         view = plugin["env"].ui_mgr.main_window.view_3d
+        info = _parse_text(await mcp.call_tool("sd_get_3d_view_state", {"diagnostics": True}))
+        assert info["visible"] and not info["framebuffer_api"] and not info["scene_controls"]
+        assert (await mcp.call_tool("sd_render_viewport", {})).is_error
+        view.grabFramebuffer = lambda: FakePixmap()
+        frame = await mcp.call_tool("sd_render_viewport", {"max_width": 256})
+        assert _parse_text(frame)["capture_method"] == "opengl_grab_framebuffer"
+        assert _parse_text(frame)["returned_size"][0] == 256
+        view.grabFramebuffer = lambda: FakePixmap(color=(0, 0, 0, 255))
+        assert (await mcp.call_tool("sd_render_viewport", {})).is_error
+        del view.grabFramebuffer
         view.grab = lambda: FakePixmap(color=(0, 0, 0, 255))
         blank = await mcp.call_tool("sd_capture_viewport", {"graph_id": gid})
         assert _parse_text(blank)["fallback_used"] is True

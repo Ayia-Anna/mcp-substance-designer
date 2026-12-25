@@ -33,7 +33,7 @@ def _get_node_or_error(graph: Any, node_id: str) -> Any:
     return node
 
 
-def _resolve_library_resource(env: SDEnv, type_uri: str) -> Any:
+def _resolve_library_resource(env: SDEnv, type_uri: str, *, cleanup=None) -> Any:
     """Resolve `library://builtin/<rel_sbs>#<graph_id>` within DefaultResourcesDir/packages."""
     prefix = "library://builtin/"
     if not type_uri.startswith(prefix) or "#" not in type_uri:
@@ -90,6 +90,8 @@ def _resolve_library_resource(env: SDEnv, type_uri: str) -> Any:
                 break
     if pkg is None:
         pkg = pkg_mgr.loadUserPackage(str(target_path), False, False)
+        if pkg is not None and cleanup is not None:
+            cleanup.callback(pkg_mgr.unloadUserPackage, pkg)
     if pkg is None:
         raise BridgeRPCError(
             ErrorCode.NODE_DEFINITION_NOT_FOUND,

@@ -23,7 +23,7 @@ from ..sd_env import SDEnv, check_compute_budget, connection_endpoints, validate
 from ..sd_value_codec import SDValueCodec
 from ..sdk_errors import SDK_ERRORS
 from ..texture_io import cleanup_expired_previews, get_preview_tmp_root
-from .viewport import capture, locate_widget
+from .viewport import capture, describe_view, locate_widget
 from .nodes import NodeHandlers, _connect, _get_node_or_error, _invalid
 
 ALLOWED_BITMAP_EXTS = frozenset({".png", ".jpg", ".jpeg", ".tga", ".tif", ".tiff", ".exr", ".bmp", ".psd"})
@@ -535,9 +535,18 @@ class Phase3Handlers:
     # ------------------------------------------------------------------
     # 2. Viewport Capture (Domain 7 + Section 9.7 3-tier fallback)
     # ------------------------------------------------------------------
-    def capture_viewport(self, params: dict[str, Any]) -> dict[str, Any]:
+    def view_state(self, params: dict[str, Any]) -> dict[str, Any]:
+        ui = self.env.get_ui_mgr()
+        main = ui.getMainWindow() if hasattr(ui, "getMainWindow") else None
+        return {"instance_id": self.instance_id, **describe_view(main, params.get("diagnostics") is True)}
+
+    def read_framebuffer(self, params: dict[str, Any]) -> dict[str, Any]:
+        return self.capture_viewport({"target": "3d_view"}, framebuffer_only=True)
+
+    def capture_viewport(self, params: dict[str, Any], *, framebuffer_only: bool = False) -> dict[str, Any]:
         target = str(params.get("target") or "3d_view").strip().lower()
-        allow_screen_grab = params.get("allow_screen_grab") is True
+        if params.get("allow_screen_grab"):
+            raise _invalid("Desktop capture is disabled.")
         if target not in ("3d_view", "2d_view", "graph_view", "main_window"):
             raise _invalid("target must be '3d_view', '2d_view', 'graph_view', or 'main_window'.")
 
@@ -587,13 +596,13 @@ class Phase3Handlers:
         final = req_dir / "capture.png"
 
         try:
-            capture_method, attempts = capture(widget, target, allow_screen_grab, staging)
+            capture_method, attempts = capture(widget, target, framebuffer_only, staging)
             if not capture_method or not staging.is_file():
                 raise BridgeRPCError(
                     ErrorCode.PREVIEW_UNAVAILABLE,
                     "PREVIEW_UNAVAILABLE",
                     f"No usable frame for '{target}' (blank or unavailable).",
-                    data={"target": target, "allow_screen_grab": allow_screen_grab, "attempted": attempts},
+                    data={"target": target, "framebuffer_only": framebuffer_only, "attempted": attempts},
                 )
 
             _restrict_file_permissions(staging)

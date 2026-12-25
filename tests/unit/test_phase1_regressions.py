@@ -405,3 +405,30 @@ def test_shutdown_cancels_queued_request_without_waiting_for_handler():
             dispatcher.shutdown()
         assert running.result(timeout=1) == {}
         assert not calls
+
+
+def test_material_failure_discards_clone_and_library_resources(scene, monkeypatch):
+    from sd_mcp_bridge.handlers import material
+
+    env, handlers, graph, gid = scene
+    original = graph.newNode("sbs::compositing::uniform")
+    mgr = env.get_package_mgr()
+    released = []
+
+    def resolve(env, uri, *, cleanup):
+        cleanup.callback(released.append, uri)
+        return uri
+
+    def fail(handler, target, links, values, sky, size, path, resources):
+        assert target is not graph and target.getPackage() is not graph.getPackage()
+        target.newNode("sbs::compositing::uniform")
+        raise RuntimeError("test render failure")
+
+    monkeypatch.setattr(material, "sources", lambda *_: {"basecolor": ("1", "output")})
+    monkeypatch.setattr(material, "_resolve_library_resource", resolve)
+    monkeypatch.setattr(material, "evaluate", fail)
+    with pytest.raises(BridgeRPCError, match="test render failure"):
+        handlers["preview.render_material"]({"graph_id": gid, "size": 256})
+    assert mgr.getUserPackages() == [graph.getPackage()]
+    assert graph.getNodes() == [original]
+    assert released == [material.SKY_URI, material.RENDER_URI]

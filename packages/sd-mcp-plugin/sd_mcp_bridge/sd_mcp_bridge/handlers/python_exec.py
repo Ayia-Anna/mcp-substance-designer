@@ -124,8 +124,13 @@ class PermissionController:
         approved = False
         try:
             approved = approver(code, digest) is True
-        except Exception:
-            approved = False
+        except Exception as exc:
+            self.record_audit(method="developer.execute_python", outcome="denied_prompt_error", elapsed_ms=0, digest=digest)
+            raise BridgeRPCError(
+                ErrorCode.PERMISSION_DENIED, "PERMISSION_DENIED",
+                "Designer could not display or complete the approval dialog.",
+                data={"reason": "approval_dialog_error", "exception_type": type(exc).__name__},
+            ) from exc
 
         # Re-check toggle after dialog returns in case user revoked mid-prompt!
         with self._lock:

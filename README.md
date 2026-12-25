@@ -52,7 +52,7 @@ Phase 3 brought the five standard toolsets to 37 tools.
 | authoring | `sd_import_resource` accepts bitmaps and static UTF-8 SVGs up to 8 MiB with local fragment references. Linked files can change after validation. |
 | advanced | `sd_expose_parameter` and `sd_edit_function_graph` require an unbound parameter. Existing functions are protected even if `replace_function=true`. |
 | advanced | `sd_manage_presets` lists without a write ID. Create and delete require a current graph revision. `sd_undo_redo` requires explicit consent and verified host support. |
-| vision | `sd_capture_viewport` uses widget capture by default. Blank 3D frames trigger a labeled output contact sheet (fallback_used=true) or PREVIEW_UNAVAILABLE when fallback_contact_sheet=false. Screen capture requires explicit opt-in and an active Designer window. The bridge never brings the window forward. |
+| vision | `sd_capture_viewport` uses widget capture by default. Blank 3D frames trigger a labeled output contact sheet (fallback_used=true) or PREVIEW_UNAVAILABLE when fallback_contact_sheet=false. Desktop capture is disabled. Use `sd_get_3d_view_state(diagnostics=true)` for panel visibility, title hints and Qt metadata. `sd_render_viewport(max_width=1024)` reads an existing visible 3D framebuffer only, with no fallback or focus changes. Width (128–2048) limits the returned image, not native render resolution. Scene editing is unsupported. For independent previews use `sd_render_material(graph_id=..., mesh="plane", size=512)` on connected PBR outputs. A private package copy hosts Designer's PBR Render and Physical Sun Sky nodes. Use preset `front`, `grazing`, `closeup` or `tiling` as a starting point. Explicit options override the preset. Choose plane, sphere or cylinder, square size 256/512/1024, normalized camera_xy and sun_xy, distance, FOV, tiling, displacement, exposure, environment_rotation (degrees), sun_intensity and sky_intensity. A connected environment_map takes precedence over sky controls. Inputs are limited to 2048 per axis. No live viewport edits or desktop grabs. |
 | publishing | `sd_export_bitmaps` uses resolution as a compute limit. All selected channels must be available. `sd_publish_sbsar` requires a current package revision. Both stage files before replacing destinations. |
 
 `sd_set_graph_properties` can also request a thumbnail. Poll a running job with a fresh operation ID. Reusing an ID replays the original response.
@@ -61,7 +61,22 @@ The optional developer tool, `sd_execute_python`, runs unsandboxed in Designer. 
 
 ### Phase 4 additions
 
-The five standard toolsets now expose **42 core tools** by default (plus 1 optional `sd_execute_python` tool under local `stdio` only), alongside 7 static MCP Resources, 1 recipe resource template and 3 MCP Prompts.
+The five standard toolsets now expose **46 core tools** by default (plus 1 optional `sd_execute_python` tool under local `stdio` only), alongside 7 static MCP Resources, 1 recipe resource template and 3 MCP Prompts.
+
+### Multi-view material review
+
+Use `sd_review_material(graph_id=..., exposure=1.25)` for one 3x3 PNG. Choose 2-9 distinct names in `views` to change order or reduce work. Each tile is 256 or 512 px. The rows show front, grazing, closeup / tiling, sphere, cylinder / cube, soft, rim. Eight views use isolated Designer renders. Soft uses an angled plane without direct sun. Rim uses a sphere with dimmed sky and side lighting. A graph environment map overrides sun and sky settings.
+
+The cube is a server-side rounded-box preview in neutral studio lighting. It samples display maps (base color, normal, roughness, metallic and AO) with independent face UVs. It does not simulate displacement, transparency or the Designer environment. Use native views for those checks. The server pins one instance and rejects mixed graph revisions. It flags transparent frames, luminance standard deviation below 2/255, and more than 20% black or white pixels. Inspect seams and material quality visually. Use `sd_render_material` for full-detail follow-up. The sheet uses 8-bit RGBA.
+
+The following benchmark covers the original six views only. On Designer 15.1.3 each run used the same six-channel brick graph, explicit instance and exposure 1.25. Text counts cover compact tool name/arguments and one text response per call (`o200k_base`). PNG sizes exclude base64. Estimated totals add image inputs using [OpenAI high-detail rules](https://developers.openai.com/api/docs/guides/images-vision/), excluding tool definitions, reasoning and client overhead.
+
+| Six separate calls → one review | Text tokens | PNG bytes | GPT-5.4 estimated total | GPT-4.1 estimated total | Seconds |
+|---|---:|---:|---:|---:|---:|
+| 256 px per view | 996 → 139 | 2,166,180 → 458,021 | 1,458 → 732 | 2,526 → 904 | 17.03 → 17.29 |
+| 512 px per view | 978 → 147 | 8,551,121 → 1,732,999 | 2,826 → 2,247 | 2,508 → 1,252 | 17.78 → 18.20 |
+
+With server dependencies and tiktoken installed, run `python scripts/benchmark_material_review.py --instance INSTANCE_ID --size 256 --exposure 1.25 --out review.png`. Keep the active graph unchanged during the twelve renders. The script selects six views explicitly. Extra label pixels can increase patch-based image costs.
 
 | Capability | Details |
 |---|---|

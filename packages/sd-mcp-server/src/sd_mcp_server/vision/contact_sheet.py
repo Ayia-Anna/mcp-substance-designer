@@ -35,6 +35,10 @@ def load_preview_pil_and_cleanup(
                     f"Preview image {im.width}x{im.height} exceeds decoded pixel budget.",
                 )
             im.load()
+            # Designer exports grayscale channels as unsigned 16-bit PNG. Pillow
+            # clips values above 255 when converting these directly to RGBA.
+            if im.mode in ("I;16", "I"):
+                return im.point(lambda v: v / 257).convert("L").convert("RGBA")
             return im.convert("RGBA")
     finally:
         try:

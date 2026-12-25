@@ -205,3 +205,17 @@ def test_static_svg_only(tmp_path, body):
     assert denied.value.code == ErrorCode.PERMISSION_DENIED
     path.write_text('<svg><use href="#local"/></svg>', encoding="utf-8")
     _validate_svg(path)
+
+
+def test_approval_dialog_failure_is_not_reported_as_user_decline():
+    from sd_mcp_bridge.handlers.python_exec import PermissionController
+
+    def broken_dialog(*_):
+        raise RuntimeError("private dialog content")
+
+    permissions = PermissionController(allow_execute_python=True, approval_callback=broken_dialog)
+    with pytest.raises(BridgeRPCError) as failure:
+        permissions.authorize_python_execution("pass", transport="stdio")
+    assert failure.value.code == ErrorCode.PERMISSION_DENIED
+    assert failure.value.data["reason"] == "approval_dialog_error"
+    assert "private" not in str(failure.value)

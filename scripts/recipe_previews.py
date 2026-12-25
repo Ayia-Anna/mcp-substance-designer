@@ -20,7 +20,7 @@ def _atomic(node, pins, pin_id, spec):
     kind = spec["type"].split("::")[-1]
     pin = ET.SubElement(pins, "compOutput")
     _value(pin, "uid", pin_id)
-    _value(pin, "comptype", 1 if kind in ("normal", "gradient") else 2)
+    _value(pin, "comptype", 1 if kind in ("normal", "gradient") or spec["params"].get("colorswitch") else 2)
     impl = ET.SubElement(ET.SubElement(node, "compImplementation"), "compFilter")
     _value(impl, "filter", "dirmotionblur" if kind == "directionalblur" else kind)
     params = ET.SubElement(impl, "parameters")
@@ -156,7 +156,8 @@ def _package(recipes, packages, target):
             output = ET.SubElement(outputs, "graphoutput")
             _value(output, "identifier", usage)
             _value(output, "uid", output_id)
-            _value(output, "channels", 2)
+            if usage not in recipe.get("color_outputs", ()):
+                _value(output, "channels", 2)
             node = ET.SubElement(nodes, "compNode")
             _value(node, "uid", next(ids))
             connect(node, "inputNodeOutput", source)

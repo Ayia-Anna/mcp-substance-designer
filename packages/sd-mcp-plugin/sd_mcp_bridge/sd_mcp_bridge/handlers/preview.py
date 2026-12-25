@@ -30,6 +30,11 @@ class PreviewHandlers:
         self.codec = codec
         self.state_dir = state_dir
 
+    def render_material(self, params: dict[str, Any]) -> dict[str, Any]:
+        from .material import render
+
+        return render(self, params)
+
     def export_node_texture(self, params: dict[str, Any]) -> dict[str, Any]:
         graph_id = params.get("graph_id")
         node_id = params.get("node_id")

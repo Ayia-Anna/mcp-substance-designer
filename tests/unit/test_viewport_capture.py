@@ -47,17 +47,58 @@ def test_renderer_in_visible_dock_precedes_blank_wrapper(tmp_path):
         assert image.getpixel((0, 0)) == (11, 9, 7, 255)
 
 
-def test_screen_requires_opt_in_and_active_window(monkeypatch, tmp_path):
+def test_strict_framebuffer_never_reads_screen_or_widget(tmp_path):
     widget = FakeViewportWidget("view3d")
-    widget.grab = lambda: FakePixmap(color=(0, 0, 0, 255))
+    widget.grab = lambda: pytest.fail("no widget fallback")
+    widget.window = lambda: pytest.fail("no desktop access")
     path = tmp_path / "frame.png"
-    widget.window = lambda: widget
-    widget.isActiveWindow = lambda: False
-    widget.windowHandle = lambda: pytest.fail("must not capture background window")
-    assert viewport.capture(widget, "3d_view", True, path)[0] == ""
-    monkeypatch.setattr(viewport, "_screen_region", lambda w: pytest.fail("must not read screen"))
-    assert viewport.capture(widget, "3d_view", False, path) == ("", ["widget_grab:blank"])
+    assert viewport.capture(widget, "3d_view", True, path) == ("", [])
+    widget.grabFramebuffer = lambda: FakePixmap(color=(0, 0, 0, 255))
+    assert viewport.capture(widget, "3d_view", True, path) == ("", ["opengl_grab_framebuffer:blank"])
     assert not path.exists()
-    assert viewport.capture(widget, "2d_view", False, path)[0] == "widget_grab"
-    monkeypatch.setattr(viewport, "_screen_region", lambda w: FakePixmap())
-    assert viewport.capture(widget, "3d_view", True, path)[0] == "screen_grab_window"
+
+
+def test_view_metadata_does_not_disclose_titles():
+    root = FakeViewportWidget("view3d")
+    root.windowTitle = lambda: "private project - Rounded Cube - Rasterizer - 3D VIEW"
+    main = FakeViewportWidget("main")
+    main.findChildren = lambda cls: [root]
+    state = viewport.describe_view(main, True)
+    assert state["mesh_hint"] == "rounded cube" and state["renderer_hint"] == "rasterizer"
+    assert "private" not in str(state)
+    main.isMinimized = lambda: True
+    assert not viewport.describe_view(main, False)["visible"]
+
+
+def test_view_diagnostics_only_read_known_actions(monkeypatch):
+    from types import SimpleNamespace
+
+    class Action:
+        def __init__(self, label):
+            self.label = label
+
+        def text(self):
+            return self.label
+
+        def isEnabled(self):
+            return True
+
+        def isChecked(self):
+            return False
+
+        def trigger(self):
+            pytest.fail("diagnostics must never trigger actions")
+
+        def metaObject(self):
+            return None
+
+    monkeypatch.setattr(viewport.qt_compat, "QAction", Action)
+    monkeypatch.setattr(viewport.qt_compat, "QtCore", SimpleNamespace(QObject=Action))
+    root = FakeViewportWidget("view3d")
+    root.findChildren = lambda cls: [Action("private file"), Action("&Sphere")] if cls is Action else []
+    main = FakeViewportWidget("main")
+    main.findChildren = lambda cls: [root]
+    assert "known_actions" not in viewport.describe_view(main, False)
+    assert viewport.describe_view(main, True)["known_actions"] == [
+        {"label": "sphere", "enabled": True, "checked": False}
+    ]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 import ctypes
 import os
 import secrets
@@ -218,8 +219,9 @@ def _extract_sd_texture(node: Any, prop: Any) -> Any:
     return None
 
 
-def _save_isolated_preview(env, graph, node, pin_id, prop_cat, directory, save_fn):
-    """Run `save_fn(texture)` while the isolated package is still alive."""
+@contextmanager
+def isolated_graph(env, graph, directory):
+    """Yield only a graph owned by a private, temporary package."""
     mgr = env.get_package_mgr()
     source = graph.getPackage()
     if source is None or not hasattr(mgr, "saveCopyOfPackageAs"):
@@ -241,6 +243,13 @@ def _save_isolated_preview(env, graph, node, pin_id, prop_cat, directory, save_f
             or Path(target.getPackage().getFilePath()).resolve() != path.resolve()
         ):
             raise ValueError("Isolated graph was not found in the temporary package")
+        yield target
+    finally:
+        mgr.unloadUserPackage(copy)
+
+
+def _save_isolated_preview(env, graph, node, pin_id, prop_cat, directory, save_fn):
+    with isolated_graph(env, graph, directory) as target:
         clone = target.getNodeFromId(str(node.getIdentifier()))
         if clone is None:
             raise ValueError("Node missing from isolated graph")
@@ -253,8 +262,6 @@ def _save_isolated_preview(env, graph, node, pin_id, prop_cat, directory, save_f
         if texture is None:
             raise ValueError("Isolated output did not produce a texture")
         return save_fn(texture)
-    finally:
-        mgr.unloadUserPackage(copy)
 
 
 def _save_texture(texture, staging):
