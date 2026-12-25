@@ -63,12 +63,12 @@ async def test_phase3_viewport_capture_fallback_delivery_and_developer_revocatio
     work_dir.mkdir()
     plugin = _start_plugin(state_dir, work_dir)
 
-    # Enable optional developer tool over stdio -> 46 core + 1 developer = 47 tools
+    # Enable optional developer tool over stdio -> 48 core + 1 developer = 49 tools
     cfg = ServerConfig(state_dir=state_dir, enable_developer_tools=True)
     mcp, client = create_server(cfg)
     try:
         tools = await mcp.list_tools()
-        assert len(tools) == 47
+        assert len(tools) == 49
         assert "sd_execute_python" in {t.name for t in tools}
 
         # 1. Create PBR package & graph

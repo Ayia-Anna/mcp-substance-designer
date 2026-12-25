@@ -473,6 +473,10 @@ class WorkspaceHandlers:
             "exposed_inputs": exposed_inputs,
         }
 
+        if params.get("lookdev"):
+            from .material import inventory
+            summary["lookdev"] = inventory(outputs_out, connections_out)
+
         if include_selection:
             summary["selection"] = self.get_selection({"graph_id": gid}, revision=rev)
 

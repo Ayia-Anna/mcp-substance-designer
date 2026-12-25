@@ -51,7 +51,7 @@ def start_bridge(
     auth_token = InstanceRegistry.generate_auth_token()
 
     handles = HandleRegistry(sd_env)
-    permissions = PermissionController(allow_execute_python=False)
+    permissions = PermissionController(allow_execute_python=use_qt is True)
     handlers = build_handler_registry(
         handles=handles,
         instance_id=instance_id,

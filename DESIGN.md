@@ -386,7 +386,7 @@ def run_in_undo_group(label: str, fn):
 通过 `app.getQtForPythonUIMgr()` 在 Designer 顶部菜单增加 `MCP Bridge` 菜单及可停靠面板（`newDockWidget(identifier, title)`），提供：
 - 服务运行状态指示灯（绿=已连接 MCP Client / 黄=监听待连 / 红=已停止）
 - 端口设置与一键重启服务按钮
-- 安全开关：`[ ] 允许执行任意 Python 代码 (sd_execute_python)`（默认关闭，启用后仍须逐次批准）
+- 安全开关：`[x] 允许执行任意 Python 代码 (sd_execute_python)`（面板默认勾选，每次执行仍须批准）
 - 只读请求日志列表（显示时间、调用的方法名、耗时、状态），方便美术师实时看到 AI 正在做什么。
 
 ---
@@ -622,7 +622,7 @@ AI 仅靠看图有时难以察觉细微的数值问题（例如高度图动态�
 #### 域 9：逃生舱（受控高级能力）
 | 工具名 | 说明 | 核心参数 | 返回内容 | 安全约束 |
 | :--- | :--- | :--- | :--- | :--- |
-| `sd_execute_python` | 在 Designer 主线程执行自定义 Python 代码（用于处理尚未封装的极冷门 API，如自定义 FX-Map/Model Graph） | `code: str`, `wrap_undo: bool = True`, `undo_label?: str` | `stdout`, `return_value`, `traceback?` | **默认关闭**；仅限本机 stdio，插件面板逐次批准；记录审计日志 |
+| `sd_execute_python` | 在 Designer 主线程执行自定义 Python 代码（用于处理尚未封装的极冷门 API，如自定义 FX-Map/Model Graph） | `code: str`, `wrap_undo: bool = True`, `undo_label?: str` | `stdout`, `return_value`, `traceback?` | **服务端默认关闭，面板默认勾选**；仅限本机 stdio，插件面板逐次批准；记录审计日志 |
 
 ---
 

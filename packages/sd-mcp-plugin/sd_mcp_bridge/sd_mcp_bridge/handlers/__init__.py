@@ -75,6 +75,7 @@ def build_handler_registry(
         "workspace.save_package": workspace.save_package,
         "workspace.import_resource": phase3.import_resource,
         "workspace.create_graph": phase2.create_graph,
+        "workspace.close_home_screen": phase3.close_home_screen,
         "workspace.open_graph": phase2.open_graph,
         "workspace.set_graph_properties": phase2.set_graph_properties,
         "workspace.get_selection": workspace.get_selection,

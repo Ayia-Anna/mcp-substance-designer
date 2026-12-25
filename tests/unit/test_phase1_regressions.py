@@ -47,13 +47,28 @@ def test_reversed_incoming_connection_preserves_fanout(scene, monkeypatch):
     src.newPropertyConnectionFromId(out, other, pin)
     before = revision(handlers, gid)
     conn = src.newPropertyConnectionFromId(out, dst, pin)
-    reverse = FakeConnection(dst, conn.getInputProperty(), src, conn.getOutputProperty())
+    reverse = FakeConnection(
+        dst, conn.getInputProperty(), src, conn.getOutputProperty()
+    )
     original = dst.getPropertyConnections
-    monkeypatch.setattr(dst, "getPropertyConnections", lambda p: [reverse] if original(p) else [])
-    monkeypatch.setattr(reverse, "disconnect", lambda: pytest.fail("Reversed wrapper cannot disconnect"))
-    edge = dict(from_node=src.getIdentifier(), from_pin=out, to_node=dst.getIdentifier(), to_pin=pin)
+    monkeypatch.setattr(
+        dst, "getPropertyConnections", lambda p: [reverse] if original(p) else []
+    )
+    monkeypatch.setattr(
+        reverse, "disconnect", lambda: pytest.fail("Reversed wrapper cannot disconnect")
+    )
+    edge = dict(
+        from_node=src.getIdentifier(),
+        from_pin=out,
+        to_node=dst.getIdentifier(),
+        to_pin=pin,
+    )
     result = handlers["graph.disconnect_nodes"](
-        {"graph_id": gid, "expected_revision": revision(handlers, gid), "connections": [edge]}
+        {
+            "graph_id": gid,
+            "expected_revision": revision(handlers, gid),
+            "connections": [edge],
+        }
     )
     assert result["revision"] == before
     assert len(src.getPropertyConnections(conn.getOutputProperty())) == 1
@@ -132,7 +147,10 @@ def test_parameter_failure_restores_inside_same_history_group(scene, monkeypatch
                 "graph_id": gid,
                 "expected_revision": before,
                 "updates": [
-                    {"node_id": node.getIdentifier(), "params": {"colorswitch": False, "missing": 2}}
+                    {
+                        "node_id": node.getIdentifier(),
+                        "params": {"colorswitch": False, "missing": 2},
+                    }
                 ],
             }
         )
@@ -155,12 +173,18 @@ def test_failed_compensation_reports_partial(scene, monkeypatch):
     assert err.value.code == ErrorCode.RECOVERY_INCOMPLETE
     assert err.value.data["rolled_back"] is False
     with pytest.raises(BridgeRPCError) as paused:
-        handlers["graph.create_node"]({"graph_id": gid, "type_uri": "sbs::compositing::uniform"})
+        handlers["graph.create_node"](
+            {"graph_id": gid, "type_uri": "sbs::compositing::uniform"}
+        )
     assert paused.value.code == ErrorCode.RECOVERY_INCOMPLETE
     state = handlers["workspace.get_graph_summary"]({"graph_id": gid})
     assert state["warnings"] and len(state["nodes"]) == 1
     handlers["graph.create_node"](
-        {"graph_id": gid, "type_uri": "sbs::compositing::uniform", "expected_revision": state["revision"]}
+        {
+            "graph_id": gid,
+            "type_uri": "sbs::compositing::uniform",
+            "expected_revision": state["revision"],
+        }
     )
 
 
@@ -175,7 +199,9 @@ def test_summary_reuses_revision_and_detects_parent_change(scene, monkeypatch):
         return original(prop)
 
     monkeypatch.setattr(node, "getPropertyConnections", count)
-    summary = handlers["workspace.get_graph_summary"]({"graph_id": gid, "include_selection": True})
+    summary = handlers["workspace.get_graph_summary"](
+        {"graph_id": gid, "include_selection": True}
+    )
     assert calls == ["input1"]
     assert summary["selection"]["revision"] == summary["revision"]
     graph.setDefaultParentSize(FakeInt2(512, 1024))
@@ -194,7 +220,9 @@ def test_preview_uses_texture_before_unloading_copy(scene, monkeypatch):
         save(texture, path)
 
     monkeypatch.setattr(FakeTexture, "save", save_while_alive)
-    result = handlers["preview.export_node_texture"]({"graph_id": gid, "node_id": node.getIdentifier()})
+    result = handlers["preview.export_node_texture"](
+        {"graph_id": gid, "node_id": node.getIdentifier()}
+    )
     assert result["evaluation_mode"] == "isolated_copy_probe_output"
     assert mgr.getUserPackages() == [graph.getPackage()]
 
@@ -206,7 +234,9 @@ def test_never_probe_or_unload_original_if_host_returns_alias(scene, monkeypatch
     mgr = env.get_package_mgr()
     monkeypatch.setattr(mgr, "loadUserPackage", lambda *args: graph.getPackage())
     with pytest.raises(BridgeRPCError) as err:
-        handlers["preview.export_node_texture"]({"graph_id": gid, "node_id": node.getIdentifier()})
+        handlers["preview.export_node_texture"](
+            {"graph_id": gid, "node_id": node.getIdentifier()}
+        )
     assert err.value.code == ErrorCode.PREVIEW_UNAVAILABLE
     assert graph.getNodes() == [node]
     assert mgr.getUserPackages() == [graph.getPackage()]
@@ -220,7 +250,9 @@ def test_16bit_preview_stats_and_cleanup_scope(tmp_path):
     Image.new("I;16", (64, 64), 32768).save(directory / "preview.png")
     old_limit = Image.MAX_IMAGE_PIXELS
     _, meta = load_preview_image_and_stats(
-        state_dir=tmp_path, instance_id="test", relative_path=directory.name + "/preview.png"
+        state_dir=tmp_path,
+        instance_id="test",
+        relative_path=directory.name + "/preview.png",
     )
     assert meta["stats"]["channels"]["L"]["mean"] == pytest.approx(0.5, abs=0.0001)
     assert Image.MAX_IMAGE_PIXELS == old_limit
@@ -230,7 +262,10 @@ def test_16bit_preview_stats_and_cleanup_scope(tmp_path):
 def test_save_requires_overwrite_consent_and_sbs_extension(scene, tmp_path):
     _, handlers, _, _ = scene
     package = handlers["workspace.list_packages"]({})["packages"][0]
-    args = {"package_id": package["package_id"], "expected_revision": package["revision"]}
+    args = {
+        "package_id": package["package_id"],
+        "expected_revision": package["revision"],
+    }
     save = handlers["workspace.save_package"]
     with pytest.raises(BridgeRPCError):
         save(dict(args, mode="save_as", file_path=str(tmp_path / "bad.txt")))
@@ -278,7 +313,9 @@ def test_operation_capacity_preserves_inflight():
 def test_rejected_dispatch_never_stays_queued(tmp_path):
     dispatcher = MainThreadDispatcher({}, use_qt=False, max_pending=0)
     store = OperationStore("test")
-    server = PluginRPCServer(dispatcher, instance_id="test", auth_token="secret", operation_store=store)
+    server = PluginRPCServer(
+        dispatcher, instance_id="test", auth_token="secret", operation_store=store
+    )
     try:
         result = server._process_authenticated_request(
             1, "graph.create_node", {"operation_id": "op"}, "client"
@@ -313,10 +350,14 @@ def test_status_does_not_wait_for_write_and_replay_is_idempotent(tmp_path):
     args = {"operation_id": "slow"}
     try:
         with ThreadPoolExecutor(2) as pool:
-            write = pool.submit(client.call, "workspace.create_package", args, instance_id="test")
+            write = pool.submit(
+                client.call, "workspace.create_package", args, instance_id="test"
+            )
             try:
                 assert entered.wait(2)
-                status = pool.submit(client.call, "operation.status", args, instance_id="test")
+                status = pool.submit(
+                    client.call, "operation.status", args, instance_id="test"
+                )
                 assert status.result(timeout=2)["status"] == "running"
             finally:
                 release.set()
@@ -340,7 +381,9 @@ def test_absolute_size_budget_applies_before_compute(scene, monkeypatch, method)
             "updates": [
                 {
                     "node_id": node.getIdentifier(),
-                    "params": {"$outputsize": {"mode": "absolute", "value": [4096, 4096]}},
+                    "params": {
+                        "$outputsize": {"mode": "absolute", "value": [4096, 4096]}
+                    },
                 }
             ],
         }
@@ -381,7 +424,9 @@ def test_shutdown_cancels_queued_request_without_waiting_for_handler():
         release.wait(5)
         return {}
 
-    dispatcher = MainThreadDispatcher({"slow": slow, "queued": calls.append}, use_qt=False)
+    dispatcher = MainThreadDispatcher(
+        {"slow": slow, "queued": calls.append}, use_qt=False
+    )
     original_put = dispatcher._queue.put
 
     def post(ticket):
@@ -407,7 +452,10 @@ def test_shutdown_cancels_queued_request_without_waiting_for_handler():
         assert not calls
 
 
-def test_material_failure_discards_clone_and_library_resources(scene, monkeypatch):
+@pytest.mark.parametrize("mode", ["auto", "physical_sky"])
+def test_material_failure_discards_clone_and_library_resources(
+    scene, monkeypatch, mode
+):
     from sd_mcp_bridge.handlers import material
 
     env, handlers, graph, gid = scene
@@ -419,7 +467,9 @@ def test_material_failure_discards_clone_and_library_resources(scene, monkeypatc
         cleanup.callback(released.append, uri)
         return uri
 
-    def fail(handler, target, links, values, sky, size, path, resources):
+    def fail(
+        handler, target, links, values, light_uri, lighting, size, path, resources
+    ):
         assert target is not graph and target.getPackage() is not graph.getPackage()
         target.newNode("sbs::compositing::uniform")
         raise RuntimeError("test render failure")
@@ -428,7 +478,63 @@ def test_material_failure_discards_clone_and_library_resources(scene, monkeypatc
     monkeypatch.setattr(material, "_resolve_library_resource", resolve)
     monkeypatch.setattr(material, "evaluate", fail)
     with pytest.raises(BridgeRPCError, match="test render failure"):
-        handlers["preview.render_material"]({"graph_id": gid, "size": 256})
+        handlers["preview.render_material"](
+            {"graph_id": gid, "size": 256, "lighting": mode}
+        )
     assert mgr.getUserPackages() == [graph.getPackage()]
     assert graph.getNodes() == [original]
-    assert released == [material.SKY_URI, material.RENDER_URI]
+    assert released == [
+        material.STUDIO_URI if mode == "auto" else material.SKY_URI,
+        material.RENDER_URI,
+    ]
+
+
+def test_lookdev_cache(scene, monkeypatch, tmp_path):
+    from sd_mcp_bridge.handlers import material
+
+    env, handlers, graph, gid = scene
+    graph.newNode("sbs::compositing::uniform")
+    assert (
+        handlers["workspace.get_graph_summary"]({"graph_id": gid, "lookdev": True})[
+            "lookdev"
+        ]["passes"]
+        == material.PASSES
+    )
+    monkeypatch.setattr(material, "sources", lambda *_: {"basecolor": ("1", "pin")})
+    monkeypatch.setattr(
+        material, "_resolve_library_resource", lambda *a, **kw: object()
+    )
+    monkeypatch.setattr(material, "_find_output_property", lambda *a: None)
+    monkeypatch.setattr(material, "_extract_sd_texture", lambda *a: None)
+    data = [b"texture"]
+    monkeypatch.setattr(
+        material, "copy_texture_pixels_to_npy_bytes", lambda *a: (data[0], {})
+    )
+    calls = []
+
+    def evaluate(*args):
+        paths = args[-2]
+        calls.append(list(paths))
+        for path in paths.values():
+            Image.new("RGB", (256, 256)).save(path)
+
+    monkeypatch.setattr(material, "evaluate", evaluate)
+    monkeypatch.setattr(material, "_CACHE", material.OrderedDict())
+
+    def render(**kw):
+        info = handlers["preview.render_material"](
+            dict(graph_id=gid, size=256, cache=True, **kw)
+        )
+        for rel in info["pass_paths"].values():
+            path = tmp_path / "tmp" / "test" / rel
+            assert path.exists()
+            path.unlink()
+            path.parent.rmdir()
+        return info["cache"]
+
+    assert render(passes=list(material.PASSES)) == "miss"
+    assert render(passes=["output"]) == "hit"
+    data[0] = b"changed"
+    assert render(passes=["output"]) == "miss"
+    assert render(passes=["output"], exposure=1) == "miss"
+    assert len(calls) == 3

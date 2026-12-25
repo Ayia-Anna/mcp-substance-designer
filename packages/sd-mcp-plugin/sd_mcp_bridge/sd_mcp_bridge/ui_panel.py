@@ -21,7 +21,7 @@ def create_bridge_dock_panel(
     Provides:
     - Live status indicator (Listening / Connected / Stopped)
     - Host:Port & instance_id display
-    - Explicit security checkbox for `sd_execute_python` (default OFF) + per-call QMessageBox approval
+    - Explicit security checkbox for `sd_execute_python` (default ON in Designer) + per-call QMessageBox approval
     - Read-only request audit log viewer
     """
     if QtWidgets is None or ui_mgr is None or not hasattr(ui_mgr, "newDockWidget"):
@@ -39,7 +39,7 @@ def create_bridge_dock_panel(
     layout.addWidget(status_label)
     layout.addWidget(inst_label)
 
-    # Security checkbox (default unchecked)
+    # Reflect the session toggle. Every execution still needs confirmation.
     py_checkbox = QtWidgets.QCheckBox("Allow Python execution (sd_execute_python, per-call approval required)")
     py_checkbox.setChecked(permissions.allow_execute_python)
     py_checkbox.toggled.connect(permissions.set_allow_execute_python)

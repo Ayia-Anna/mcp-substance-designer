@@ -352,28 +352,12 @@ def _check_pbr_range(arr: np.ndarray, channel_names: list[str]) -> dict[str, Any
     if c == 1 or channel_names[0] == "L":
         mean_v = float(np.mean(finite, dtype=np.float64))
         std_v = float(np.std(finite, dtype=np.float64))
-        if mean_v < 0.05:
-            hints.append("Very low scalar mean (<0.05): if Roughness, surface will appear mirror-glossy.")
-        elif mean_v > 0.95:
-            hints.append(
-                "Very high scalar mean (>0.95): if Roughness, surface will appear completely matte/chalky."
-            )
-        if std_v < 0.01:
-            hints.append("Very narrow variation (std<0.01): consider adding subtle micro-variation.")
         return {"channel_kind": "scalar", "mean": round(mean_v, 4), "std": round(std_v, 4), "hints": hints}
 
     rgb = arr[:, :, :3]
     lum = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
     lum_f = lum[np.isfinite(lum)]
     mean_l = float(np.mean(lum_f, dtype=np.float64)) if lum_f.size else 0.0
-    if mean_l < 0.03:
-        hints.append(
-            "Very dark average luminance (<0.03): dielectric BaseColor is typically >= 0.04 sRGB (30-50/255)."
-        )
-    elif mean_l > 0.85:
-        hints.append(
-            "Very bright average luminance (>0.85): dielectric BaseColor rarely exceeds 0.85 except fresh snow."
-        )
     return {"channel_kind": "color", "mean_luminance": round(mean_l, 4), "hints": hints}
 
 
@@ -432,16 +416,15 @@ def load_and_analyze_npy_handoff(
     pixel_format: str = "unknown",
     color_space: str = "raw_linear_data",
 ) -> dict[str, Any]:
+    arr = read_npy_handoff(state_dir, instance_id, relative_path, expected_shape)
+    return analyze_npy_array(arr, checks=checks, channel_order=channel_order,
+                             pixel_format=pixel_format, color_space=color_space)
+
+
+def read_npy_handoff(state_dir, instance_id, relative_path, expected_shape):
     file_path, req_dir = _validate_private_npy_file(state_dir, instance_id, relative_path)
     try:
-        arr = load_validated_npy(file_path, expected_shape=expected_shape)
-        return analyze_npy_array(
-            arr,
-            checks=checks,
-            channel_order=channel_order,
-            pixel_format=pixel_format,
-            color_space=color_space,
-        )
+        return load_validated_npy(file_path, expected_shape=expected_shape)
     finally:
         try:
             file_path.unlink(missing_ok=True)

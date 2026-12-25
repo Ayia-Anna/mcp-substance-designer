@@ -1,7 +1,7 @@
 {
   "metadata_format_version": "1",
   "name": "sd_mcp_bridge",
-  "version": "0.4.1",
+  "version": "0.5.3",
   "license": "MIT",
   "author": "mcp-substance-designer",
   "min_designer_version": "15.1.3",

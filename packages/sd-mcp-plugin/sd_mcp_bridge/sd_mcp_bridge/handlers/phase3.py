@@ -535,6 +535,17 @@ class Phase3Handlers:
     # ------------------------------------------------------------------
     # 2. Viewport Capture (Domain 7 + Section 9.7 3-tier fallback)
     # ------------------------------------------------------------------
+    def close_home_screen(self, params: dict[str, Any]) -> dict[str, Any]:
+        from .. import qt_compat
+        from .home import home_screen
+
+        check_only = params.get("check_only",False)
+        if type(check_only) is not bool:
+            raise _invalid("check_only must be boolean")
+        ui = self.env.get_ui_mgr()
+        main = ui.getMainWindow() if hasattr(ui,"getMainWindow") else None
+        return {"instance_id": self.instance_id, **home_screen(main,qt_compat.QtWidgets,check_only)}
+
     def view_state(self, params: dict[str, Any]) -> dict[str, Any]:
         ui = self.env.get_ui_mgr()
         main = ui.getMainWindow() if hasattr(ui, "getMainWindow") else None

@@ -101,6 +101,13 @@ def register_authoring_tools(
         )
 
     @mcp.tool()
+    def sd_close_home_screen(check_only: bool = False, instance_id: Optional[str] = None) -> CallToolResult:
+        """Dismiss Designer Home without changing startup preferences. Use check_only to inspect. A missing button does not prove the editor is visible. Requires bridge 0.5.2+."""
+        return run_bridge_tool(lambda: client.call(
+            "workspace.close_home_screen", {"check_only": check_only}, instance_id=instance_id
+        ))
+
+    @mcp.tool()
     def sd_open_graph(
         graph_id: str,
         focus_node_id: Optional[str] = None,

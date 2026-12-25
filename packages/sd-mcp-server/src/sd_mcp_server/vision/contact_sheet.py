@@ -52,6 +52,7 @@ def build_contact_sheet_png(
     tiles: list[tuple[str, Image.Image]],
     *,
     tile_size: int = 384,
+    captions: dict[str, str] | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Stitch labeled node preview tiles into a compact grid PNG."""
     if not tiles:
@@ -81,7 +82,8 @@ def build_contact_sheet_png(
 
         # Header bar
         draw.rectangle([x, y, x + cell_w - 1, y + header_h - 1], fill=(44, 48, 58, 255))
-        draw.text((x + 8, y + 6), label[:48], fill=(235, 240, 248, 255))
+        caption = (captions or {}).get(label, label)
+        draw.text((x + 8, y + 6), caption[:48], fill=(235, 240, 248, 255))
 
         # Fit tile image
         tile_im = im.copy()
