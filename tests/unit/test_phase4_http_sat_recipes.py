@@ -534,7 +534,13 @@ def test_mit_license_plugin_bundle_sync_and_release_packager(tmp_path: Path) -> 
 
     # 4. Release packager creates valid .sdplugin and Antigravity plugin zips with LICENSE and no __pycache__
     rel_proc = subprocess.run(
-        [sys.executable, str(REPO_ROOT / "scripts" / "build_release.py"), "--out-dir", str(tmp_path / "dist")],
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "build_release.py"),
+            "--plugins-only",
+            "--out-dir",
+            str(tmp_path / "dist"),
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -545,6 +551,7 @@ def test_mit_license_plugin_bundle_sync_and_release_packager(tmp_path: Path) -> 
     agy_zips = list((tmp_path / "dist").glob("antigravity-substance-designer-mcp-*.zip"))
     assert len(sdplugin_zips) == 1
     assert len(agy_zips) == 1
+    assert not list((tmp_path / "dist").glob("*.whl"))
 
     with zipfile.ZipFile(sdplugin_zips[0], "r") as zf:
         names = set(zf.namelist())

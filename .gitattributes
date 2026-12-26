@@ -1,0 +1,7 @@
+# Store the offline search assets as ordinary, byte-for-byte Git blobs.
+packages/sd-mcp-server/src/sd_mcp_server/knowledge/bekko/*.gguf binary
+packages/sd-mcp-server/src/sd_mcp_server/knowledge/bekko/*.npy binary
+packages/sd-mcp-server/src/sd_mcp_server/knowledge/bekko/win-x64/* binary
+packages/sd-mcp-server/src/sd_mcp_server/knowledge/bekko/index.json text eol=lf
+packages/sd-mcp-server/src/sd_mcp_server/knowledge/bekko/NOTICE.md text eol=lf
+packages/sd-mcp-server/src/sd_mcp_server/knowledge/bekko/licenses/* -text

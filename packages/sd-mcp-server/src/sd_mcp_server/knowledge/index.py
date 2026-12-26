@@ -180,6 +180,7 @@ class Index:
         if data["schema_version"] != 1:
             raise ValueError("Unsupported knowledge schema")
         recipes = unique(recipes)
+        self.recipes = recipes
         entries = unique(data["entries"])
         if entries.keys() & recipes.keys():
             raise ValueError("Recipe ID collides with another knowledge entry")
@@ -279,7 +280,17 @@ class Index:
                     todo.append(key)
         return seen
 
-    def search(self, query="", kind="", channel="", category="", limit=6, offset=0):
+    def search(
+        self,
+        query="",
+        kind="",
+        channel="",
+        category="",
+        limit=6,
+        offset=0,
+        *,
+        ranker=None,
+    ):
         if kind and kind not in KINDS:
             raise ValueError("Unknown knowledge kind")
         if not 1 <= limit <= 12 or offset < 0 or len(query) > 512:
@@ -309,6 +320,7 @@ class Index:
 
         positive = self.exclude.sub(classify, q)
         hits = []
+        eligible = set()
         for key, row in self.rows.items():
             if (
                 kind
@@ -329,6 +341,7 @@ class Index:
                 if matches(q if diagnostic and symptoms else positive, t)
             }
             if q and not matched:
+                eligible.add(key)
                 continue
             matched = sorted(
                 t for t in matched if not any(t != u and t in u for u in matched)
@@ -348,6 +361,7 @@ class Index:
                 score += 3
             if q and diagnostic:
                 score += 8
+            eligible.add(key)
             hits.append(
                 (
                     -score,
@@ -362,14 +376,38 @@ class Index:
                 )
             )
         hits.sort()
+        lexical = [item[1] for item in hits]
+        results = {item[1]: item[2] for item in hits}
+        order = lexical
+        retrieval = {"mode": "keyword"}
+        if not q:
+            retrieval["reason"] = "browse"
+        elif q in self.rows:
+            retrieval["reason"] = "exact_id"
+        elif exclusions or symptoms:
+            retrieval["reason"] = "constraint"
+        elif ranker is not None and eligible:
+            order, similarities, retrieval = ranker(
+                self, query.strip(), eligible, lexical
+            )
+            for key in order:
+                if key not in results:
+                    row = self.rows[key]
+                    results[key] = {
+                        k: row[k] for k in ("id", "title", "kind", "revision")
+                    }
+                    results[key]["matched"] = []
+                if key in similarities:
+                    results[key]["similarity"] = round(similarities[key], 4)
         end = offset + limit
         return {
-            "total": len(hits),
-            "results": [x[2] for x in hits[offset:end]],
+            "total": len(order),
+            "results": [results[key] for key in order[offset:end]],
+            "retrieval": retrieval,
             "excluded": exclusions,
             "missing_signals": symptoms,
-            "next_offset": end if end < len(hits) else None,
-            "next_tool": "sd_get_material_guide" if hits[offset:end] else None,
+            "next_offset": end if end < len(order) else None,
+            "next_tool": "sd_get_material_guide" if order[offset:end] else None,
         }
 
     def guides(self, ids):

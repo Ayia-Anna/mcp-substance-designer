@@ -7,6 +7,7 @@ from mcp.server.mcpserver import MCPServer
 
 from .catalog import NodeCatalog
 from .config import ServerConfig
+from .knowledge.semantic import SemanticSearch
 from .resources_prompts import register_resources_and_prompts
 from .rpc_client import BridgeClientManager
 from .tools import (
@@ -103,7 +104,9 @@ def create_server(
     tools = _MaterialTools(mcp) if compact else mcp
 
     if "inspect" in cfg.toolsets:
-        register_knowledge_tools(tools)
+        search = SemanticSearch()
+        client.resources.callback(search.close)
+        register_knowledge_tools(tools, search)
         register_inspect_tools(tools, client, catalog)
     if "authoring" in cfg.toolsets:
         register_authoring_tools(tools, client, catalog)

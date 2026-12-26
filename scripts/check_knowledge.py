@@ -202,6 +202,31 @@ def impact(snapshot, previous=None, ids=(), terms=(), files=()):
     }
 
 
+def neighbors(catalog, seeds, known):
+    """Review similar entries without running the model or changing links."""
+    from sd_mcp_server.knowledge.vectors import load_index
+
+    docs, matrix = load_index(catalog)
+    positions = {k: i for i, k in enumerate(docs)}
+    candidates = {}
+    for seed in sorted(seeds & positions.keys()):
+        excluded = known | {seed} | catalog.edges[seed]
+        scores = matrix @ matrix[positions[seed]]
+        similar = [
+            (key, float(scores[i]))
+            for key, i in positions.items()
+            if key not in excluded and scores[i] >= 0.55
+        ]
+        if similar:
+            candidates[seed] = [
+                {"id": k, "similarity": round(score, 4)}
+                for k, score in sorted(similar, key=lambda pair: (-pair[1], pair[0]))[
+                    :4
+                ]
+            ]
+    return {"candidates": candidates, "absent_seeds": sorted(seeds - positions.keys())}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -209,6 +234,11 @@ def main():
     )
     parser.add_argument("--id", action="append", default=[])
     parser.add_argument("--term", action="append", default=[])
+    parser.add_argument(
+        "--neighbors",
+        action="store_true",
+        help="Review related IDs using the shipped vectors.",
+    )
     args = parser.parse_args()
     base = None
     if args.base:
@@ -224,7 +254,19 @@ def main():
             text=True,
         ).strip()
         base = source(sha)
-    report = impact(source(), base, args.id, args.term, sources())
+    snapshot = source()
+    report = impact(snapshot, base, args.id, args.term, sources())
+    if args.neighbors:
+        try:
+            report["semantic_review"] = neighbors(
+                Index(*snapshot),
+                set(report["changed"]) | set(args.id),
+                set(report["dependencies"]),
+            )
+        except (OSError, ValueError, EOFError):
+            parser.error(
+                "Missing or stale vectors. Run scripts/build_vector_index.py first."
+            )
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return int(bool(report["revision_errors"]))
 

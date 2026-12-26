@@ -1,6 +1,6 @@
 """Read-only, offline discovery and planning. No bridge capability required."""
 
-from typing import Any
+from typing import Any, Literal
 
 from mcp.types import CallToolResult, ToolAnnotations
 
@@ -21,7 +21,7 @@ def _offline(fn, **args):
         )
 
 
-def register_knowledge_tools(mcp):
+def register_knowledge_tools(mcp, search):
     offline = ToolAnnotations(
         read_only_hint=True,
         destructive_hint=False,
@@ -37,8 +37,9 @@ def register_knowledge_tools(mcp):
         category: str = "",
         limit: int = 6,
         offset: int = 0,
+        mode: Literal["hybrid", "keyword"] = "hybrid",
     ) -> CallToolResult:
-        """Find material, assembly, technique, recipe or diagnostic IDs by Chinese or English terms, symptoms and output channel. Filter kind or browse offline. Follow IDs with sd_get_material_guide."""
+        """Search material, assembly, technique, recipe or diagnostic IDs in English or Chinese. Offline hybrid search falls back to keywords. Use mode=keyword for literal lookup. Filter by kind, channel or category. Follow IDs with sd_get_material_guide."""
         return _offline(
             index().search,
             query=query,
@@ -47,6 +48,7 @@ def register_knowledge_tools(mcp):
             category=category,
             limit=limit,
             offset=offset,
+            ranker=search.rank if mode == "hybrid" else None,
         )
 
     @mcp.tool(annotations=offline)

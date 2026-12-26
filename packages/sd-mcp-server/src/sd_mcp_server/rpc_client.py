@@ -5,6 +5,7 @@ import logging
 import socket
 import threading
 import uuid
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
@@ -222,6 +223,7 @@ class BridgeClientManager:
 
     def __init__(self, config: ServerConfig) -> None:
         self.config = config
+        self.resources = ExitStack()
         self._lock = threading.Lock()
         self._connections: dict[str, _InstanceConnection] = {}
 
@@ -429,6 +431,7 @@ class BridgeClientManager:
         return result
 
     def close_all(self) -> None:
+        self.resources.close()
         with self._lock:
             conns = list(self._connections.values())
             self._connections.clear()
