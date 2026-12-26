@@ -1,6 +1,7 @@
 {
   "mcpServers": {
     "substance_designer": {
+      "timeoutSeconds": 360,
       "command": "sd-mcp-server",
       "args": [
         "--transport",
@@ -20,7 +21,10 @@
         "sd_list_packages",
         "sd_get_graph_summary",
         "sd_list_recipes",
-        "sd_get_recipe"
+        "sd_get_recipe",
+        "sd_search_knowledge",
+        "sd_get_material_guide",
+        "sd_plan_material"
       ]
     }
   }

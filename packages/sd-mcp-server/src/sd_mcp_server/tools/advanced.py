@@ -5,6 +5,7 @@ from typing import Any, Literal, Optional
 from mcp.types import CallToolResult
 
 from ..rpc_client import BridgeClientManager
+from .atomic_edits import edit_existing
 from .common import ensure_operation_id, run_bridge_tool
 
 
@@ -110,7 +111,7 @@ def register_advanced_tools(mcp: Any, client: BridgeClientManager) -> None:
             if val is not None:
                 payload[key] = val
         return run_bridge_tool(
-            lambda: client.call("graph.expose_parameter", payload, instance_id=instance_id)
+            lambda: edit_existing(client, "graph.expose_parameter", payload, instance_id)
         )
 
     @mcp.tool()
@@ -132,7 +133,8 @@ def register_advanced_tools(mcp: Any, client: BridgeClientManager) -> None:
         """
         op_id = ensure_operation_id(operation_id, "edit_fn_graph")
         return run_bridge_tool(
-            lambda: client.call(
+            lambda: edit_existing(
+                client,
                 "graph.edit_function_graph",
                 {
                     "graph_id": graph_id,

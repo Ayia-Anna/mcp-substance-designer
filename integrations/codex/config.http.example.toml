@@ -10,7 +10,7 @@
 url = "http://127.0.0.1:8765/mcp"
 bearer_token_env_var = "SD_MCP_HTTP_TOKEN"
 startup_timeout_sec = 20
-tool_timeout_sec = 180
+tool_timeout_sec = 360
 enabled_tools = [
   "sd_list_instances",
   "sd_get_status",
@@ -19,5 +19,8 @@ enabled_tools = [
   "sd_list_packages",
   "sd_get_graph_summary",
   "sd_list_recipes",
-  "sd_get_recipe"
+  "sd_get_recipe",
+  "sd_search_knowledge",
+  "sd_get_material_guide",
+  "sd_plan_material"
 ]

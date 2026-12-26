@@ -74,7 +74,8 @@ async def test_streamable_http_rejects_non_loopback_short_token_and_disables_dev
         tools = await mcp.list_tools()
         names = {t.name for t in tools}
         assert "sd_execute_python" not in names
-        assert len(names) == 48
+        assert len(names) == 51
+        assert {"sd_search_knowledge", "sd_get_material_guide", "sd_plan_material"} <= names
 
         # Non-loopback host rejected
         with pytest.raises(ValueError, match="loopback"):

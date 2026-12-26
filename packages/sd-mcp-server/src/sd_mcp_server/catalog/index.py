@@ -8,7 +8,7 @@ from tempfile import NamedTemporaryFile
 from typing import Any, Optional
 from urllib.parse import quote
 
-from .atomic_nodes import ATOMIC_NODES, ATOMIC_NODES_BY_URI
+from .atomic_nodes import ATOMIC_NODES, ATOMIC_NODES_BY_URI, canonical_uri
 from .sbs_xml_parser import SBSParseError, parse_sbs_file
 
 CATALOG_FORMAT_VERSION = 1
@@ -185,7 +185,7 @@ class NodeCatalog:
         }
 
     def get_entry(self, type_uri: str) -> Optional[dict[str, Any]]:
-        return self._entries_by_uri.get(type_uri)
+        return self._entries_by_uri.get(canonical_uri(type_uri))
 
     def list_atomic_nodes(self) -> list[dict[str, Any]]:
         return list(ATOMIC_NODES)

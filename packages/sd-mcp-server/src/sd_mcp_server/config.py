@@ -38,6 +38,8 @@ class ServerConfig:
     allowed_origins: list[str] = field(default_factory=list)
     allowed_roots: list[Path] = field(default_factory=list)
 
+    tool_profile: str = "full"
+
     @classmethod
     def from_env(
         cls,
@@ -49,6 +51,7 @@ class ServerConfig:
         preview_size: Optional[int] = None,
         log_level: Optional[str] = None,
         toolsets: Optional[str] = None,
+        tool_profile: Optional[str] = None,
         caller_id: Optional[str] = None,
         enable_developer_tools: Optional[bool] = None,
         http_host: Optional[str] = None,
@@ -75,6 +78,10 @@ class ServerConfig:
             eff_toolsets = parsed & ALL_SUPPORTED_TOOLSETS
         else:
             eff_toolsets = set(ALL_SUPPORTED_TOOLSETS)
+
+        profile = (tool_profile or os.environ.get("SD_MCP_TOOL_PROFILE") or "full").strip().lower()
+        if profile not in {"full", "material"}:
+            raise ValueError("Unknown SD_MCP_TOOL_PROFILE.")
 
         eff_caller_id = caller_id or os.environ.get("SD_MCP_CALLER_ID") or f"mcp_caller_{os.getpid()}_{secrets.token_hex(4)}"
         eff_dev = (
@@ -111,6 +118,7 @@ class ServerConfig:
             preview_size=max(64, min(2048, eff_preview_size)),
             log_level=eff_log_level,
             toolsets=eff_toolsets,
+            tool_profile=profile,
             caller_id=eff_caller_id,
             enable_developer_tools=eff_dev,
             http_host=eff_http_host,

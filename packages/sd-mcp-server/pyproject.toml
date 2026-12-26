@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sd-mcp-server"
-version = "0.4.0"
+version = "0.6.0"
 description = "Model Context Protocol (MCP) server for Adobe Substance 3D Designer"
 license = { text = "MIT" }
 requires-python = ">=3.10"
@@ -27,3 +27,11 @@ sd-mcp-server = "sd_mcp_server.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/sd_mcp_server"]
+
+[tool.hatch.build.targets.wheel.hooks.custom]
+path = "hatch_build.py"
+
+[tool.hatch.build.targets.sdist.force-include]
+"hatch_build.py" = "hatch_build.py"
+"../../knowledge/material-recipes/recipes.json" = "src/sd_mcp_server/recipes/recipes.json"
+"../../knowledge/material-recipes/materials.json" = "src/sd_mcp_server/recipes/materials.json"

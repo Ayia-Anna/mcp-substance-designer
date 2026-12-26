@@ -1,12 +1,12 @@
 # Merge into ~/.codex/config.toml (user-level) or .codex/config.toml (trusted project).
 # Replace the command path with your local absolute path to sd-mcp-server.exe.
-# Start with the 8 read-only tools below, then expand enabled_tools as needed.
+# Start with the 11 read-only tools below, then expand enabled_tools as needed.
 
 [mcp_servers.substance_designer]
 command = "E:/Github/SubstanceDesignerMCP/.venv/Scripts/sd-mcp-server.exe"
 args = ["--transport", "stdio", "--host", "127.0.0.1", "--port", "9877"]
 startup_timeout_sec = 20
-tool_timeout_sec = 60
+tool_timeout_sec = 360
 enabled_tools = [
   "sd_list_instances",
   "sd_get_status",
@@ -16,6 +16,9 @@ enabled_tools = [
   "sd_get_graph_summary",
   "sd_list_recipes",
   "sd_get_recipe",
+  "sd_search_knowledge",
+  "sd_get_material_guide",
+  "sd_plan_material",
 ]
 
 [mcp_servers.substance_designer.env]

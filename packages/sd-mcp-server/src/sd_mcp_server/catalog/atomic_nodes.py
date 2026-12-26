@@ -24,6 +24,64 @@ def _param(pin_id: str, label: str, ptype: str, default: Any = None) -> dict[str
 
 
 NORMAL_URI = "sbs::compositing::normal"
+PREFIX = "sbs::compositing::"
+URI_ALIASES = {PREFIX + "directionalblur": PREFIX + "dirmotionblur"}
+PARAM_ALIASES = {
+    NORMAL_URI: {"normalformat": "inversedy"},
+    PREFIX + "blend": {"opacity_value": "opacitymult"},
+    PREFIX + "dirmotionblur": {"angle": "mblurangle"},
+    PREFIX + "hsl": {"lightness": "luminosity"},
+    PREFIX + "emboss": {"angle": "lightangle"},
+}
+PIN_ALIASES = {
+    PREFIX + "warp": {"input": "input1"},
+    PREFIX + "directionalwarp": {"input": "input1", "intensityinput": "inputintensity"},
+    PREFIX + "pixelprocessor": {"input0": "input"},
+}
+LEVEL_DEFAULTS = {
+    "levelinlow": 0.0,
+    "levelinmid": 0.5,
+    "levelinhigh": 1.0,
+    "leveloutlow": 0.0,
+    "levelouthigh": 1.0,
+}
+
+
+def canonical_uri(uri: str) -> str:
+    return URI_ALIASES.get(uri, uri)
+
+
+def canonical_pin(uri: str, pin: str, *, output: bool = False) -> str:
+    if output:
+        return "output" if uri == PREFIX + "output" and pin == "unique_filter_output" else pin
+    return PIN_ALIASES.get(uri, {}).get(pin, pin)
+
+
+def canonical_keys(uri: str, values: dict[str, Any]) -> dict[str, Any]:
+    aliases = PARAM_ALIASES.get(canonical_uri(uri), {})
+    result = {}
+    for key, value in values.items():
+        name = aliases.get(key, key)
+        if name in result:
+            raise ValueError(f"Conflicting aliases for {uri}.{name}. Use one spelling.")
+        result[name] = value
+    return result
+
+
+def atomic_params(uri: str, params: dict[str, Any]) -> dict[str, Any]:
+    """Produce actual SD input values for both bridge calls and native SAT fixtures."""
+    if uri == NORMAL_URI:
+        return normal_params(params)
+    result = canonical_keys(uri, params)
+    if uri == PREFIX + "levels":
+        for key in LEVEL_DEFAULTS.keys() & result.keys():
+            value = result[key]
+            if type(value) in (float, int):
+                # Grayscale convenience control applies to RGB. Preserve identity alpha.
+                result[key] = [float(value)] * 3 + [LEVEL_DEFAULTS[key]]
+            elif not (isinstance(value, list) and len(value) == 4 and all(type(x) in (int,float) for x in value)):
+                raise ValueError(f"Use a scalar or four numbers for Levels.{key}.")
+    return result
 
 
 def normal_params(params: dict[str, Any]) -> dict[str, Any]:
@@ -49,7 +107,7 @@ ATOMIC_NODES: list[dict[str, Any]] = [
         "tags": ["output", "pbr", "export"],
         "description": "Graph output node. Set identifier, label, and usages via annotations.",
         "inputs": [_pin("inputNodeOutput", "Input", "any")],
-        "outputs": [_pin("unique_filter_output", "Output", "any")],
+        "outputs": [_pin("output", "Output", "any")],
         "hide_in_library": False,
     },
     {
@@ -62,7 +120,7 @@ ATOMIC_NODES: list[dict[str, Any]] = [
         "description": "Generates a solid RGBA color or grayscale value.",
         "inputs": [
             _param("colorswitch", "Color Mode", "bool", True),
-            _param("outputcolor", "Output Color", "colorrgba", [0.5, 0.5, 0.5, 1.0]),
+            _param("outputcolor", "Output Color", "colorrgba", [0.0, 0.0, 0.0, 1.0]),
         ],
         "outputs": [_pin("unique_filter_output", "Output", "any")],
         "hide_in_library": False,
@@ -80,7 +138,7 @@ ATOMIC_NODES: list[dict[str, Any]] = [
             _pin("destination", "Background", "any"),
             _pin("opacity", "Opacity Mask", "grayscale"),
             _param("blendingmode", "Blending Mode", "int", 0),
-            _param("opacity_value", "Opacity", "float", 1.0),
+            _param("opacitymult", "Opacity", "float", 1.0),
         ],
         "outputs": [_pin("unique_filter_output", "Output", "any")],
         "hide_in_library": False,
@@ -95,11 +153,12 @@ ATOMIC_NODES: list[dict[str, Any]] = [
         "description": "Remaps input histogram levels (in low/mid/high, out low/high).",
         "inputs": [
             _pin("input1", "Input", "any"),
-            _param("levelinlow", "Level In Low", "float", 0.0),
-            _param("levelinmid", "Level In Mid", "float", 0.5),
-            _param("levelinhigh", "Level In High", "float", 1.0),
-            _param("leveloutlow", "Level Out Low", "float", 0.0),
-            _param("levelouthigh", "Level Out High", "float", 1.0),
+            _param("levelinlow", "Level In Low", "float4", [0.0]*4),
+            _param("levelinmid", "Level In Mid", "float4", [0.5]*4),
+            _param("levelinhigh", "Level In High", "float4", [1.0]*4),
+            _param("leveloutlow", "Level Out Low", "float4", [0.0]*4),
+            _param("levelouthigh", "Level Out High", "float4", [1.0]*4),
+            _param("clampinterm", "Clamp intermediate", "bool", True),
         ],
         "outputs": [_pin("unique_filter_output", "Output", "any")],
         "hide_in_library": False,
@@ -126,7 +185,7 @@ ATOMIC_NODES: list[dict[str, Any]] = [
         "description": "Maps a grayscale input onto a color or grayscale gradient ramp.",
         "inputs": [
             _pin("input1", "Grayscale Input", "grayscale"),
-            _param("gradientrgba", "Gradient RGBA Keys", "struct_array", []),
+            _param("gradientrgba", "Gradient RGBA Keys", "struct_array", None),
         ],
         "outputs": [_pin("unique_filter_output", "Output", "color")],
         "hide_in_library": False,
@@ -155,7 +214,7 @@ ATOMIC_NODES: list[dict[str, Any]] = [
             _pin("input1", "Color Input", "color"),
             _param("hue", "Hue", "float", 0.5),
             _param("saturation", "Saturation", "float", 0.5),
-            _param("lightness", "Lightness", "float", 0.5),
+            _param("luminosity", "Lightness", "float", 0.5),
         ],
         "outputs": [_pin("unique_filter_output", "Color Output", "color")],
         "hide_in_library": False,
@@ -186,23 +245,23 @@ ATOMIC_NODES: list[dict[str, Any]] = [
         "description": "Applies Gaussian blur to an input image.",
         "inputs": [
             _pin("input1", "Input", "any"),
-            _param("intensity", "Intensity", "float", 1.0),
+            _param("intensity", "Intensity", "float", 10.0),
         ],
         "outputs": [_pin("unique_filter_output", "Output", "any")],
         "hide_in_library": False,
     },
     {
-        "type_uri": "sbs::compositing::directionalblur",
+        "type_uri": "sbs::compositing::dirmotionblur",
         "kind": "atomic",
-        "identifier": "directionalblur",
+        "identifier": "dirmotionblur",
         "label": "Directional Blur",
         "category": "Atomic/Filters",
-        "tags": ["blur", "directional", "streak", "motion"],
+        "tags": ["blur", "directional", "streak", "motion", "directionalblur"],
         "description": "Applies directional motion blur along a specified angle.",
         "inputs": [
             _pin("input1", "Input", "any"),
-            _param("intensity", "Intensity", "float", 1.0),
-            _param("angle", "Angle", "float", 0.0),
+            _param("intensity", "Intensity", "float", 10.0),
+            _param("mblurangle", "Angle", "float", 0.0),
         ],
         "outputs": [_pin("unique_filter_output", "Output", "any")],
         "hide_in_library": False,
@@ -216,7 +275,7 @@ ATOMIC_NODES: list[dict[str, Any]] = [
         "tags": ["warp", "distort", "displace"],
         "description": "Distorts an input image using the gradient of a grayscale intensity input.",
         "inputs": [
-            _pin("input", "Input", "any"),
+            _pin("input1", "Input", "any"),
             _pin("inputgradient", "Gradient Input", "grayscale"),
             _param("intensity", "Intensity", "float", 1.0),
         ],
@@ -232,9 +291,9 @@ ATOMIC_NODES: list[dict[str, Any]] = [
         "tags": ["warp", "directional", "distort", "erode"],
         "description": "Warps an input along a fixed angle modulated by a grayscale intensity map.",
         "inputs": [
-            _pin("input", "Input", "any"),
-            _pin("intensityinput", "Intensity Input", "grayscale"),
-            _param("intensity", "Intensity", "float", 1.0),
+            _pin("input1", "Input", "any"),
+            _pin("inputintensity", "Intensity Input", "grayscale"),
+            _param("intensity", "Intensity", "float", 10.0),
             _param("warpangle", "Warp Angle", "float", 0.0),
         ],
         "outputs": [_pin("unique_filter_output", "Output", "any")],
@@ -283,7 +342,7 @@ ATOMIC_NODES: list[dict[str, Any]] = [
         "inputs": [
             _pin("mask", "Mask Input", "grayscale"),
             _pin("source", "Source Input", "any"),
-            _param("distance", "Max Distance", "float", 256.0),
+            _param("distance", "Max Distance", "float", 10.0),
         ],
         "outputs": [_pin("unique_filter_output", "Output", "any")],
         "hide_in_library": False,
@@ -298,8 +357,9 @@ ATOMIC_NODES: list[dict[str, Any]] = [
         "description": "Embosses an image along a light angle.",
         "inputs": [
             _pin("input1", "Input", "any"),
-            _param("intensity", "Intensity", "float", 1.0),
-            _param("angle", "Angle", "float", 0.0),
+            _pin("inputgradient", "Gradient Input", "grayscale"),
+            _param("intensity", "Intensity", "float", 5.0),
+            _param("lightangle", "Angle", "float", 0.0),
         ],
         "outputs": [_pin("unique_filter_output", "Output", "any")],
         "hide_in_library": False,
@@ -327,7 +387,7 @@ ATOMIC_NODES: list[dict[str, Any]] = [
         "category": "Atomic/Processors",
         "tags": ["pixel", "processor", "function", "math", "custom"],
         "description": "Evaluates a per-pixel SDSBSFunctionGraph.",
-        "inputs": [_pin("input0", "Input 0", "any")],
+        "inputs": [_pin("input", "Input", "any")],
         "outputs": [_pin("unique_filter_output", "Output", "any")],
         "hide_in_library": False,
     },
@@ -339,7 +399,7 @@ ATOMIC_NODES: list[dict[str, Any]] = [
         "category": "Atomic/Generators",
         "tags": ["fxmap", "scatter", "quadrant", "procedural"],
         "description": "Procedural pattern generator driven by quadrant/iterate nodes.",
-        "inputs": [],
+        "inputs": [_pin("background", "Background", "any"), _pin("inputpattern", "Pattern", "any")],
         "outputs": [_pin("unique_filter_output", "Output", "any")],
         "hide_in_library": False,
     },

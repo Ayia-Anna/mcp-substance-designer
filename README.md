@@ -57,17 +57,17 @@ Phase 3 brought the five standard toolsets to 37 tools.
 
 `sd_set_graph_properties` can also request a thumbnail. Poll a running job with a fresh operation ID. Reusing an ID replays the original response.
 
-The optional developer tool, `sd_execute_python`, runs unsandboxed in Designer. It requires local stdio (hard-disabled over Streamable HTTP), `--enable-developer-tools`, the panel toggle and approval for each execution. The Designer checkbox starts checked in bridge 0.5.1. Uncheck it to block requests for the current session. The approval dialog still defaults to No. Review the full source in the dialog details. The code limit is 64 KiB in UTF-8.
+The optional developer tool, `sd_execute_python`, runs unsandboxed in Designer. It requires local stdio (hard-disabled over Streamable HTTP), `--enable-developer-tools`, the panel toggle and approval for each execution. The bridge starts with execution disabled. The Designer dock enables requests on first use and remembers your local checkbox preference across restarts. Approvals are never saved. The approval dialog still defaults to No. Review the full source in the dialog details. The code limit is 64 KiB in UTF-8.
 
 ### Phase 4 additions
 
-The five standard toolsets now expose **48 core tools** by default (plus 1 optional `sd_execute_python` tool under local `stdio` only), alongside 7 static MCP Resources, 1 recipe resource template and 3 MCP Prompts.
+The five standard toolsets now expose **51 core tools** by default (plus 1 optional `sd_execute_python` tool under local `stdio` only), alongside 7 static MCP Resources, 1 recipe resource template and 3 MCP Prompts.
 
 ### Multi-view material review
 
 With bridge 0.5.2+, use `sd_close_home_screen(check_only=True)` to inspect the Designer welcome page. `sd_close_home_screen()` triggers the unique visible close button in Designer without changing startup preferences. It returns without clicking on ambiguous, disabled or missing controls or if a modal dialog is active. Opening a graph alone may leave the welcome page visible.
 
-Update both the server and Designer bridge (0.5.3+) for LookDev pages. Start with the plan to see actual inputs, available tests and cold render estimates.
+Version 0.6.0 adds batched review on compatible bridges. Older 0.5.3+ bridges use sequential views. Start with the plan to see actual inputs, available tests and cold render estimates.
 
 ```python
 sd_plan_material_review(graph_id=gid, lighting="studio")
@@ -79,7 +79,7 @@ sd_review_material(graph_id=gid, page="clearcoat", controls={"clearcoat_weight":
 sd_render_material(graph_id=gid, mesh="sphere", render_pass="raw_specular")
 ```
 
-- Native beauty uses 128 diffuse samples by default. Both render tools accept `quality="preview"` (default 4×4 SSAA) and `quality="final"` (4×4 SSAA). Explicit `supersampling=1`, `2` or `4` overrides the preset. Use `diffuse_samples=16`, `32`, `64` or `128` for controlled comparisons. The internal side is the output side times the factor, up to 2048 on sheets and 4096 for single beauty renders. Large final renders cost more GPU memory and remain subject to the 32 MiB PNG handoff limit. Data passes on sheets use nearest sampling. Single data passes stay at native size. The software Cube follows the same SSAA factor, shading each subpixel before box filtering. Unlit maps keep their original filters.
+- Native beauty uses 128 diffuse samples by default. Both render tools accept `quality="preview"` (4×4 SSAA except the quick sheet at 2×2) and `quality="final"` (4×4 SSAA). Explicit `supersampling=1`, `2` or `4` overrides the preset. Use `diffuse_samples=16`, `32`, `64` or `128` for controlled comparisons. The internal side is the output side times the factor, up to 2048 on sheets and 4096 for single beauty renders. Large final renders cost more GPU memory and remain subject to the 32 MiB PNG handoff limit. Data passes on sheets use nearest sampling. Single data passes stay at native size. The software Cube follows the same SSAA factor, shading each subpixel before box filtering. Unlit maps keep their original filters.
 - The auto plan exports source NPYs at up to 2048 per axis. The quick profile skips measurement. Unknown and packed usages remain visible. Packed components can be measured but require separate outputs to bind. Joint albedo checks require explicit encoding. Raw linear 0.04 corresponds to about 56/255 sRGB.
 - Choose `quick`, `overview`, `channels`, `channels_2` and subsequent pages, or `diagnostics` for six native outputs in one PBR compute. The sheet displays diagnostic RGB. Single-pass PNGs retain alpha. Native sheets use nonzero UV coordinates for coverage and report mask_source. Missing or empty UVs fall back to an estimated border mask or central crop.
 - Feature pages include `metallic` (0/90/180 degree reflection and beauty), `anisotropy` (two light directions), `sss`, `ao`, `specular`, `height`, `normal` and scalar `clearcoat`. Comparisons override the selected factor in the private copy. Display differences can include noise. SSS needs translucency and cannot certify thickness response. Coat textures and transmission have no native binding.
@@ -116,6 +116,10 @@ With server dependencies and tiktoken installed, run `python scripts/benchmark_m
 | **Procedural Material Recipes** | `sd_list_recipes` and `sd_get_recipe` (`inspect`), `sd_apply_recipe` and `sd_compose_recipes` (`authoring`), plus MCP Resources `sd://recipes/index` and `sd://recipes/{recipe_id}` synced from `knowledge/material-recipes/recipes.json` ([40 recipes in 12 categories with a rendered preview sheet](./knowledge/material-recipes/README.md), English and Chinese search, tunable parameters and exact output pins). |
 | **Antigravity Plugin & Release Packager** | Antigravity plugin bundle (requires `sd-mcp-server` on PATH) at [`integrations/antigravity/plugin/substance-designer-mcp/`](./integrations/antigravity/plugin/substance-designer-mcp/) (`plugin.json`, `mcp_config.json`, synced `rules/AGENTS.md`, `skills/substance-designer/SKILL.md`, `LICENSE`). Build `.sdplugin` and Antigravity plugin zips with `uv run --no-sync python scripts/build_release.py`. |
 
+The `inspect` toolset also provides three offline tools. Use `sd_search_knowledge` for bilingual technique, recipe, diagnostic, assembly and material search. Use `sd_get_material_guide` for checks, dependencies and reverse links. Use `sd_plan_material` to prepare a batch. A plan reports unresolved output bindings and unsupported channels. Preflight with `sd_apply_recipe` using the same ID as `recipe_id`, layer options and free template outputs. Use `detail="full"` and `sd_build_graph_batch` for custom DSL edits. Pass optional `expected_effects` to `sd_plan_material_review` to check intended advanced channels on a live graph.
+
+When updating the catalog, run `python scripts/sync_knowledge.py --check` in the server environment. Run `python scripts/check_knowledge.py --base HEAD` before committing to compare revisions. Use `--id` or `--term` for focused reviews. Text matches are candidates for inspection, not instructions to change unrelated records.
+
 Recipe lookup returns five compact matches by default. Pass `next_offset` as `offset` to continue. Use `sd_get_recipe(detail="summary")` for controls and `sd_apply_recipe` for standard builds. Use `sd_compose_recipes` to wire 2–8 parts in one batch. Single-recipe lookup defaults to `full`, or `compact` with `thumbnail=true` for one bundled 160×160 sample. See the [token benchmark](./knowledge/material-recipes/benchmark.md) for scope and results.
 
 The HTTP Origin list is exclusive when configured. Without it, only loopback origins are accepted. Clients without an Origin header still need a Bearer token. Only share a server among trusted clients. They share one caller identity and operation history per Designer instance, so generate a unique operation ID for each new write.
@@ -130,7 +134,9 @@ For SAT, configure `SD_MCP_ALLOWED_ROOTS` in the server environment. An explicit
 - **Google Antigravity (Streamable HTTP)**: See [`integrations/antigravity/mcp_config.http.example.json`](./integrations/antigravity/mcp_config.http.example.json)
 - **Google Antigravity Plugin Bundle**: Copy [`integrations/antigravity/plugin/substance-designer-mcp/`](./integrations/antigravity/plugin/substance-designer-mcp/) into `.agents/plugins/` or `~/.gemini/config/plugins/`.
 
-Replace the executable path in the example. The stdio and HTTP examples allow six workspace inspection tools and two read-only recipe tools. To test edits, add the required tools to the client allowlist and reload the server. To limit the server itself to inspection, use `--toolsets inspect`. The plugin accepts local authenticated calls independently of client allowlists. Keep its state directory private to the current OS user.
+Replace the executable path in the example. The stdio and HTTP examples allow six workspace inspection tools, two read-only recipe tools and three offline knowledge tools. To test edits, add the required tools to the client allowlist and reload the server. To limit the server itself to inspection, use `--toolsets inspect`. The plugin accepts local authenticated calls independently of client allowlists. Keep its state directory private to the current OS user.
+
+For catalog-based authoring and LookDev, `--tool-profile material` (or `SD_MCP_TOOL_PROFILE=material`) limits registration to 18 tools, including package creation, saving and material application. It respects existing toolset restrictions. Combine with `--toolsets inspect` for nine read-only tools. The default `full` profile retains custom graphs, individual edits, extended previews and publishing. The material profile excludes Python execution.
 
 ### Editing and recovery
 

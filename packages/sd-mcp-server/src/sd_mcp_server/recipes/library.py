@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..protocol import BridgeRPCError, ErrorCode
-from ..catalog.atomic_nodes import NORMAL_URI, normal_params
+from ..catalog.atomic_nodes import NORMAL_URI, PARAM_ALIASES, normal_params
 
 PACKAGE_RECIPES_FILE = Path(__file__).resolve().parent / "recipes.json"
 # A wheel may live in a shallow installation directory without a source checkout.
@@ -190,14 +190,18 @@ def prepare_recipe(recipe_id, overrides):
     nodes = {node["ref"]: node for node in item["batch_dsl"]["nodes"]}
     values = dict(overrides or {})
     for ref, node in nodes.items():
-        legacy = f"{ref}.normalformat"
-        current = f"{ref}.inversedy"
-        if node["type"] == NORMAL_URI and current in controls and legacy in values:
-            params = {"normalformat": values.pop(legacy)}
-            if current in values:
-                params["inversedy"] = values[current]
+        for old, new in PARAM_ALIASES.get(node["type"], {}).items():
+            legacy = f"{ref}.{old}"
+            current = f"{ref}.{new}"
+            if current not in controls or legacy not in values:
+                continue
             try:
-                values[current] = normal_params(params)["inversedy"]
+                if current in values:
+                    raise ValueError(f"Use only one spelling of {current}.")
+                value = values.pop(legacy)
+                if node["type"] == NORMAL_URI:
+                    value = normal_params({old: value})[new]
+                values[current] = value
             except ValueError as exc:
                 raise BridgeRPCError(ErrorCode.INVALID_PARAMS, "INVALID_PARAMS", str(exc)) from exc
     for name, value in values.items():

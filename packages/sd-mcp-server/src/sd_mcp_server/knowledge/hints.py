@@ -1,0 +1,98 @@
+"""Evidence-based suggestions only. Never treat missing evidence as a failed measurement."""
+
+from .index import index
+
+
+def attach(report, signals):
+    if signals:
+        reasons = {
+            f"diagnostic.{key}": value for key, value in list(signals.items())[:5]
+        }
+        report["knowledge"] = {
+            "ids": list(reasons),
+            "reasons": reasons,
+            "checks": {k: index().rows[k]["check"] for k in reasons},
+            "tool": "sd_get_material_guide",
+        }
+    return report
+
+
+def texture(report):
+    checks = report.get("checks", {})
+    signals = {}
+    if any(checks.get("histogram", {}).get("non_finite", {}).values()):
+        signals["range"] = "nonfinite"
+    seam = checks.get("tiling", {})
+    if not seam.get("skipped") and seam.get("likely_seamless") is False:
+        signals["seam"] = "border_jump"
+    if checks.get("normal", {}).get("valid") is False:
+        signals["normal"] = "invalid_vector"
+    return attach(report, signals)
+
+
+def review(report, expected=()):
+    rows = report.get("channels", [])
+    signals = {}
+    if any(r["state"] in ("unsupported", "ambiguous") for r in rows):
+        signals["binding"] = "unsupported_or_duplicate"
+    if any(r.get("signal") == "invalid" for r in rows):
+        signals["range"] = "nonfinite"
+    for page, channel, diagnosis in [
+        ("anisotropy", "anisotropylevel", "anisotropy"),
+        ("sss", "translucency", "sss"),
+        ("metallic", "metallic", "metal"),
+        ("normal", "normal", "normal"),
+    ]:
+        row = next(
+            (r for r in rows if r["channel"] == channel and r["source"] and r["pin"]),
+            None,
+        )
+        requested = page in expected or (
+            page == "anisotropy"
+            and any(r["channel"] == "anisotropyangle" and r["source"] for r in rows)
+        )
+        if row and row.get("comparison") == "no_display_difference":
+            signals[diagnosis] = "no_display_difference"
+        elif requested:
+            if not row:
+                signals[diagnosis] = "missing_binding"
+            elif row.get("signal") == "invalid":
+                signals[diagnosis] = "invalid_samples"
+            elif page != "normal" and row.get("stats", {}).get("max", 1) <= 0:
+                signals[diagnosis] = "zero_signal"
+            elif row["state"] == "disabled":
+                signals[diagnosis] = "disabled_in_beauty"
+            elif row.get("signal") == "untested":
+                signals[diagnosis] = "unmeasured"
+    if report.get("regions", {}).get("metal", {}).get("warnings"):
+        signals["metal"] = "metal_region_warning"
+    return attach(report, signals)
+
+
+def composition(report, recipe, isolated):
+    signals = {}
+    parts = recipe.get("parts", {})
+    if isolated:
+        signals["binding"] = "independent:" + ",".join(isolated)
+    if any(parts[name] == "rain_runoff_mask" for name in isolated):
+        signals["wet"] = "wet_mask_not_consumed"
+    if sum(k.endswith(".roughness") for k in recipe["outputs"]) > 1:
+        signals["binding"] = "multiple_roughness_sources"
+    if signals:
+        attach(report, signals)
+    elif parts:
+        matches = [
+            k
+            for k, row in index().rows.items()
+            if row["kind"] == "assembly"
+            and row["layers"]
+            and set(row["layers"].values()) <= set(parts.values())
+            and set(row["bases"]).intersection(parts.values())
+        ]
+        if matches:
+            report["knowledge"] = {
+                "ids": matches,
+                "tool": "sd_get_material_guide",
+                "reason": "matching_parts",
+            }
+    return report

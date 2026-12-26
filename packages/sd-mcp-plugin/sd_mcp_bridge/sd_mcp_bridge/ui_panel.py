@@ -7,6 +7,20 @@ from .handlers.python_exec import PermissionController
 from .qt_compat import QtCore, QtWidgets
 
 
+def _bind_python_toggle(checkbox, permissions, settings):
+    # Only the request toggle is remembered. An approval is never persisted.
+    key = "allowPythonPrompts"
+    enabled = str(settings.value(key, True)).casefold() in ("true", "1")
+    checkbox.setChecked(enabled)
+    permissions.set_allow_execute_python(enabled)
+
+    def changed(checked):
+        permissions.set_allow_execute_python(checked)
+        settings.setValue(key, checked)
+
+    checkbox.toggled.connect(changed)
+
+
 def create_bridge_dock_panel(
     *,
     ui_mgr: Any,
@@ -21,7 +35,7 @@ def create_bridge_dock_panel(
     Provides:
     - Live status indicator (Listening / Connected / Stopped)
     - Host:Port & instance_id display
-    - Explicit security checkbox for `sd_execute_python` (default ON in Designer) + per-call QMessageBox approval
+    - Remembered prompt preference for `sd_execute_python` and per-call QMessageBox approval
     - Read-only request audit log viewer
     """
     if QtWidgets is None or ui_mgr is None or not hasattr(ui_mgr, "newDockWidget"):
@@ -39,10 +53,7 @@ def create_bridge_dock_panel(
     layout.addWidget(status_label)
     layout.addWidget(inst_label)
 
-    # Reflect the session toggle. Every execution still needs confirmation.
-    py_checkbox = QtWidgets.QCheckBox("Allow Python execution (sd_execute_python, per-call approval required)")
-    py_checkbox.setChecked(permissions.allow_execute_python)
-    py_checkbox.toggled.connect(permissions.set_allow_execute_python)
+    py_checkbox = QtWidgets.QCheckBox("Allow Python requests (saved locally, approve each execution)")
     layout.addWidget(py_checkbox)
 
     # Per-call approval callback running on Designer's Qt main thread
@@ -58,6 +69,7 @@ def create_bridge_dock_panel(
         return res == buttons.Yes
 
     permissions.set_approval_callback(_prompt_approval)
+    _bind_python_toggle(py_checkbox, permissions, QtCore.QSettings("sd_mcp_bridge", "Designer"))
 
     if on_restart is not None:
         restart_btn = QtWidgets.QPushButton("Restart Bridge")

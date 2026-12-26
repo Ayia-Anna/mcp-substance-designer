@@ -24,7 +24,7 @@ def _bind(recipe, port, overrides):
             {
                 "ref": ref,
                 "type": "sbs::compositing::blend",
-                "params": {"blendingmode": 3, "opacity_value": 1.0},
+                "params": {"blendingmode": 3, "opacitymult": 1.0},
             }
         )
         edges.append({"from": recipe["outputs"][role], "to": ref + ".destination"})

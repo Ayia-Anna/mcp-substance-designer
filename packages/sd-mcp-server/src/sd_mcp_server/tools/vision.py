@@ -5,6 +5,8 @@ from typing import Any, Literal, Optional
 import numpy as np
 from PIL import Image, ImageDraw
 from ..vision import lookdev
+from ..vision.batch import request_review_batch, view_options
+from ..knowledge import hints
 from ..vision.evidence import collect
 
 from mcp.types import CallToolResult
@@ -346,7 +348,7 @@ def register_vision_tools(
                     "evaluation_mode": export_info.get("evaluation_mode"),
                 }
             )
-            return ok_result(report)
+            return ok_result(hints.texture(report))
         except BridgeRPCError as err:
             return error_result(err)
         except Exception as exc:
@@ -367,8 +369,9 @@ def register_vision_tools(
         controls: Optional[dict[str, Any]] = None,
         displacement: float = _DEFAULT_DISPLACEMENT,
         instance_id: Optional[str] = None,
+        expected_effects: Optional[list[Literal["metallic","anisotropy","sss","normal"]]] = None,
     ) -> CallToolResult:
-        """Inspect full precision channels and plan LookDev pages without rendering. Quick skips numeric exports. Returns supported control names and ranges. Requires bridge 0.5.0."""
+        """Plan LookDev pages without rendering. Pass expected_effects only for intended effects to diagnose missing inputs. Quick skips numeric exports. Requires bridge 0.5.0."""
 
         def plan():
             if not graph_id.strip() or not 0 <= displacement <= 0.5:
@@ -388,7 +391,7 @@ def register_vision_tools(
                 if priority in report["pages"]
                 else next(iter(report["pages"]), None),
             )
-            return report
+            return hints.review(report, expected_effects or ())
 
         return run_bridge_tool(plan)
 
@@ -542,9 +545,9 @@ def register_vision_tools(
         supersampling: Optional[Literal[1, 2, 4]] = None,
         instance_id: Optional[str] = None,
     ) -> CallToolResult:
-        """LookDev sheet. Choose either explicit ordered views or a page from sd_plan_material_review (overview, quick, diagnostics, channels, metallic, anisotropy, sss, clearcoat, ao, specular, height, normal). Scalar coat requires clearcoat_weight. All overrides are isolated. Cube is approximate. Bridge 0.5.3+. Preview and final use 4x4 SSAA on native beauty and software Cube unless overridden. Data passes use nearest sampling."""
+        """LookDev sheet. Choose explicit ordered views or one page from sd_plan_material_review. Scalar coat requires clearcoat_weight. Overrides are isolated. Cube is approximate. Bridge 0.5.3+. Beauty and Cube default to 4x4 SSAA, except quick preview (2x2). Data passes use nearest sampling."""
         if supersampling is None:
-            supersampling = 4
+            supersampling = 2 if page == "quick" and quality == "preview" else 4
         timeout_ms = 300000 if tile_size * supersampling > 1024 else 90000
         if not graph_id.strip() or (
             views is not None
@@ -605,14 +608,17 @@ def register_vision_tools(
                         ]
                         collect(client, config.state_dir, snapshot, focus)
                     lookdev.pages_for(report)
+                    hints.review(report, [page] if page else [])
                     if views is None:
                         page = page or "overview"
                         if page not in report["pages"]:
-                            lookdev.invalid(
+                            raise BridgeRPCError(
+                                ErrorCode.INVALID_PARAMS, "INVALID_PARAMS",
                                 report["skipped"].get(
                                     page,
                                     "Unavailable page. Check sd_plan_material_review.",
-                                )
+                                ),
+                                data={"knowledge": report["knowledge"]} if "knowledge" in report else {},
                             )
                         names = report["pages"][page]["tiles"]
                         if page not in ("quick", "overview"):
@@ -633,19 +639,18 @@ def register_vision_tools(
                                 native_supersampling=supersampling,
                                 diffuse_samples=diffuse_samples,
                             )
-                            return image_and_text_result(
-                                *lookdev.special(
-                                    client,
-                                    config.state_dir,
-                                    snapshot,
-                                    report,
-                                    page,
-                                    base,
-                                    _PRESETS,
-                                    _check_lighting,
-                                    supersampling,
-                                )
+                            png, result = lookdev.special(
+                                client,
+                                config.state_dir,
+                                snapshot,
+                                report,
+                                page,
+                                base,
+                                _PRESETS,
+                                _check_lighting,
+                                supersampling,
                             )
+                            return image_and_text_result(png, hints.review(result, [page]))
         except BridgeRPCError as err:
             return error_result(err)
         except (ValueError, OSError) as exc:
@@ -663,6 +668,28 @@ def register_vision_tools(
         environments = {}
         checked_maps = []
         try:
+            prepared = {}
+            if page in ("quick", "overview") and report["capabilities"].get(
+                "batch_render"
+            ):
+                prepared, maps = request_review_batch(
+                    client,
+                    config.state_dir,
+                    report,
+                    names,
+                    _PRESETS,
+                    requested_maps,
+                    tile_size,
+                    supersampling,
+                    exposure,
+                    environment_rotation,
+                    diffuse_samples,
+                    cache,
+                    _check_lighting,
+                )
+                if prepared:
+                    summary = snapshot
+            maps_checked = False
             for name in names:
                 uv = None
                 if name == "cube" or name in map_names:
@@ -677,6 +704,8 @@ def register_vision_tools(
                         )
                         instance_id = summary["instance_id"]
                         revision = summary["revision"]
+                    if not maps_checked:
+                        maps_checked = True
                         if "tiling" in names:
                             for channel, im in maps.items():
                                 sample = np.asarray(im, dtype=np.float32) / 255.0
@@ -705,56 +734,55 @@ def register_vision_tools(
                     )
                     environments[name] = "software_studio"
                 else:
-                    options = dict(_PRESETS[name])
-                    if lighting != "physical_sky":
-                        for key in ("sun_xy", "sun_intensity", "sky_intensity"):
-                            options.pop(key, None)
-                    params = dict(
-                        graph_id=graph_id,
-                        size=tile_size * supersampling,
-                        exposure=exposure,
-                        environment_rotation=environment_rotation,
-                        displacement=displacement,
-                        lighting=lighting,
-                        preset=name,
-                        timeout_ms=timeout_ms,
-                        diffuse_samples=diffuse_samples,
-                        **options,
-                    )
-                    params["cache"] = cache
-                    params["passes"] = ["output", "uv"]
-                    if controls:
-                        params["controls"] = controls
-                    info = client.call(
-                        "preview.render_material",
-                        params,
-                        instance_id=instance_id,
-                        timeout_sec=timeout_ms / 1000 + 5,
-                    )
-                    if "pass_paths" in info:
-                        images = lookdev.consume(
-                            info,
-                            config.state_dir,
-                            instance_id or info["instance_id"],
-                            params["passes"],
-                            params["size"],
-                        )
-                        lookdev.resolve_samples(images, tile_size, supersampling)
-                        image, uv = images["output"], images["uv"]
+                    if name in prepared:
+                        info, image, uv = prepared[name]
                     else:
-                        # Older bridges only return beauty.
-                        image = load_preview_pil_and_cleanup(
-                            state_dir=config.state_dir,
-                            instance_id=instance_id or info["instance_id"],
-                            relative_path=info["relative_path"],
+                        options = view_options(name, _PRESETS, lighting)
+                        params = dict(
+                            graph_id=graph_id,
+                            size=tile_size * supersampling,
+                            exposure=exposure,
+                            environment_rotation=environment_rotation,
+                            displacement=displacement,
+                            lighting=lighting,
+                            timeout_ms=timeout_ms,
+                            diffuse_samples=diffuse_samples,
+                            **options,
                         )
-                        image = lookdev.resolve_samples(
-                            {"output": image}, tile_size, supersampling
-                        )["output"]
-                    if controls and info.get("controls") != controls:
-                        raise ValueError("Unconfirmed material controls")
-                    _check_lighting(info, lighting)
-                    lookdev.verify_samples(info, diffuse_samples)
+                        params["cache"] = cache
+                        params["passes"] = ["output", "uv"]
+                        if controls:
+                            params["controls"] = controls
+                        info = client.call(
+                            "preview.render_material",
+                            params,
+                            instance_id=instance_id,
+                            timeout_sec=timeout_ms / 1000 + 5,
+                        )
+                        if "pass_paths" in info:
+                            images = lookdev.consume(
+                                info,
+                                config.state_dir,
+                                instance_id or info["instance_id"],
+                                params["passes"],
+                                params["size"],
+                            )
+                            lookdev.resolve_samples(images, tile_size, supersampling)
+                            image, uv = images["output"], images["uv"]
+                        else:
+                            # Older bridges only return beauty.
+                            image = load_preview_pil_and_cleanup(
+                                state_dir=config.state_dir,
+                                instance_id=instance_id or info["instance_id"],
+                                relative_path=info["relative_path"],
+                            )
+                            image = lookdev.resolve_samples(
+                                {"output": image}, tile_size, supersampling
+                            )["output"]
+                        if controls and info.get("controls") != controls:
+                            raise ValueError("Unconfirmed material controls")
+                        _check_lighting(info, lighting)
+                        lookdev.verify_samples(info, diffuse_samples)
                     environments[name] = info["environment"]
                 instance_id = instance_id or info["instance_id"]
                 if instance_id != info["instance_id"]:
@@ -800,7 +828,9 @@ def register_vision_tools(
                 tiles.append((name, image))
             lookdev.bindings(report, records.values())
             captions = {
-                name: f"{name}  /  {env.replace('_', ' ')}"
+                name: "cube  /  approximate"
+                if name == "cube" and env == "software_studio"
+                else f"{name}  /  {env.replace('_', ' ')}"
                 for name, env in environments.items()
             }
             png, meta = build_contact_sheet_png(
@@ -815,6 +845,7 @@ def register_vision_tools(
                     **report,
                     "page": page,
                     "renders": records,
+                    "batched_views": list(prepared),
                     "native_supersampling": supersampling,
                     "quality": quality,
                     "diffuse_samples": diffuse_samples,

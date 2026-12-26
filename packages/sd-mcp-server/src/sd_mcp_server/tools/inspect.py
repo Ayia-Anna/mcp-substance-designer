@@ -5,6 +5,7 @@ from typing import Any, Literal, Optional
 from mcp.types import CallToolResult
 
 from ..catalog import NodeCatalog
+from ..catalog.atomic_nodes import canonical_uri
 from ..protocol import BridgeRPCError, ErrorCode
 from ..recipes.library import recipe_detail, recipe_page
 from ..rpc_client import BridgeClientManager
@@ -191,15 +192,20 @@ def register_inspect_tools(
     def sd_inspect_node_schema(
         type_uri: str,
         instance_id: Optional[str] = None,
+        source: Literal["auto", "local", "live"] = "auto",
     ) -> CallToolResult:
         """Inspect full input/output pin names, channel types, parameter defaults, ranges, and enums for a node type.
 
-        Read-only. Reads from the local XML/atomic catalog first, and falls back to live Designer
-        introspection when connected if the type is not yet cached.
+        Auto checks atomic definitions in Designer when online. Library entries prefer local XML.
+        Select local for purely offline use or live to require an isolated Designer probe.
         """
+        type_uri = canonical_uri(type_uri)
         entry = catalog.get_entry(type_uri)
-        if entry is not None:
-            return ok_result({"source": "local_catalog", **entry})
+        if source == "local" or (source == "auto" and entry and entry["kind"] != "atomic"):
+            if entry:
+                return ok_result({"source": "local_catalog", **entry})
+            return error_result(BridgeRPCError(ErrorCode.NODE_DEFINITION_NOT_FOUND,
+                "NODE_DEFINITION_NOT_FOUND", f"Unknown local node '{type_uri}'."))
 
         try:
             live = client.call(
@@ -207,9 +213,19 @@ def register_inspect_tools(
                 {"type_uri": type_uri},
                 instance_id=instance_id,
             )
+            if entry:
+                # Keep semantic channel hints only for pins the host actually reports.
+                for direction in ("inputs", "outputs"):
+                    hints = {p["id"]:p["channel"] for p in entry[direction] if "channel" in p}
+                    for pin in live.get(direction, []):
+                        if pin["id"] in hints:
+                            pin.setdefault("channel", hints[pin["id"]])
+                live.setdefault("identifier", entry["identifier"])
             return ok_result(live)
         except BridgeRPCError as err:
-            if err.error_type in ("PLUGIN_OFFLINE", "PLUGIN_UNREACHABLE"):
+            if source == "auto" and err.error_type in ("PLUGIN_OFFLINE", "PLUGIN_UNREACHABLE"):
+                if entry:
+                    return ok_result({"source":"local_catalog", "live_unavailable":err.error_type, **entry})
                 return error_result(
                     BridgeRPCError(
                         ErrorCode.NODE_DEFINITION_NOT_FOUND,

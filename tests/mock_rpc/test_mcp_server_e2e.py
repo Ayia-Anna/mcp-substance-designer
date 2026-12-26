@@ -103,7 +103,8 @@ async def test_offline_then_online_full_phase1_workflow(tmp_path: Path) -> None:
             "sd_preview_node",
         }
         assert expected_phase1 <= tool_names
-        assert len(tool_names) == 48
+        assert len(tool_names) == 51
+        assert {"sd_search_knowledge", "sd_get_material_guide", "sd_plan_material"} <= tool_names
         assert "sd_execute_python" not in tool_names
 
         # 2. Plugin offline -> sd_get_status distinguishes server_online vs plugin_connected
@@ -330,7 +331,7 @@ async def test_stdio_subprocess_clean_stdout_handshake(tmp_path: Path) -> None:
         tools = await send("tools/list", {}, 2)
         names = {t["name"] for t in tools["tools"]}
         assert {"sd_get_status", "sd_preview_node", "sd_build_graph_batch", "sd_analyze_texture", "sd_sat_batch_render", "sd_list_recipes"} <= names
-        assert len(names) == 43 and "sd_apply_recipe" in names
+        assert len(names) == 46 and "sd_apply_recipe" in names
     finally:
         proc.stdin.close()
         try:
@@ -362,7 +363,11 @@ async def test_stdio_roundtrip_against_live_bridge(tmp_path: Path) -> None:
                 async with ClientSession(reader, writer) as client:
                     await client.initialize()
                     tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-                    assert len(tools) == 29 and "sd_save_package" not in tools
+                    assert len(tools) == 32 and "sd_save_package" not in tools
+                    for key in ("sd_search_knowledge", "sd_get_material_guide", "sd_plan_material"):
+                        assert tools[key].annotations.read_only_hint
+                    draft = await client.call_tool("sd_plan_material", {"id": "material.wet_plaster", "detail":"full"})
+                    assert draft.structured_content["build_args"]["dry_run"]
                     assert "sd_close_home_screen" in tools
                     made = await client.call_tool(
                         "sd_create_package", {"graph_name": "wire", "operation_id": "wire1"}

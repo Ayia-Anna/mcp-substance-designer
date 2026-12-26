@@ -26,6 +26,8 @@ def register_resources_and_prompts(
     mcp: Any,
     client: BridgeClientManager,
     catalog: NodeCatalog,
+    *,
+    compact: bool = False,
 ) -> None:
     # ------------------------------------------------------------------
     # MCP Resources (DESIGN.md Section 7.2)
@@ -113,6 +115,20 @@ def register_resources_and_prompts(
     # ------------------------------------------------------------------
     # MCP Prompts (DESIGN.md Section 7.3)
     # ------------------------------------------------------------------
+    if compact:
+        @mcp.prompt()
+        def plan_material_preset(material_description: str) -> str:
+            """Plan a material from the catalog and identify missing capabilities."""
+            return (
+                f"Material request: {material_description}\n"
+                "Search sd_search_knowledge, inspect sd_get_material_guide and call sd_plan_material. "
+                "Report unsupported effects. Where available, pass free template outputs as output_nodes "
+                "and preflight apply_args with sd_apply_recipe, graph_id and expected_revision. "
+                "After an authorized write use sd_plan_material_review and sd_review_material if available."
+            )
+
+        return
+
     @mcp.prompt()
     def create_pbr_material(
         material_description: str,
@@ -126,7 +142,9 @@ def register_resources_and_prompts(
             f"- Material: {material_description}\n"
             f"- Visual style: {style}\n"
             f"- Target engine: {target_engine} (normal_format={normal_fmt})\n\n"
-            "Follow this exact verified pipeline:\n"
+            "Search sd_search_knowledge and read sd_get_material_guide. For a supported assembly use "
+            "sd_plan_material offline, inspect unbound and unsupported channels. Preflight apply_args with "
+            "sd_apply_recipe, graph_id and expected_revision. Use detail='full' for custom batch edits.\n"
             "1. Call sd_list_instances and sd_get_status to confirm target instance and capabilities.\n"
             "2. Create an isolated package/graph (sd_create_package or sd_create_graph with template='pbr_metallic_roughness') and normalize outputs with sd_setup_pbr_outputs.\n"
             "3. Call sd_refresh_node_catalog (if needed), then sd_search_nodes + sd_inspect_node_schema to verify exact library:// URIs and pin IDs before referencing any node.\n"
@@ -142,6 +160,8 @@ def register_resources_and_prompts(
         """Audit the active Substance Designer PBR graph for seams, clipping, normal validity, and roughness sanity."""
         return (
             "Audit the active Substance 3D Designer material graph:\n"
+            "Use sd_plan_material_review, read relevant knowledge hints with sd_get_material_guide "
+            "and select available sd_review_material pages. Never infer a pass from a skipped check.\n"
             "1. Call sd_get_status and sd_get_graph_summary(include_selection=true) to inspect the graph and outputs.\n"
             "2. Call sd_preview_contact_sheet on the PBR output nodes to inspect visual consistency.\n"
             "3. Call sd_analyze_texture on Height/Roughness (checks=['histogram', 'tiling', 'pbr_range']), "

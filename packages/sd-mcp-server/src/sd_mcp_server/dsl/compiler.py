@@ -4,7 +4,7 @@ from graphlib import CycleError, TopologicalSorter
 from typing import Any, Optional
 
 from ..catalog.index import NodeCatalog
-from ..catalog.atomic_nodes import NORMAL_URI, normal_params
+from ..catalog.atomic_nodes import atomic_params, canonical_keys, canonical_pin, canonical_uri
 from ..layout.dag_layout import (
     DEFAULT_NODE_HEIGHT,
     DEFAULT_NODE_WIDTH,
@@ -143,6 +143,7 @@ def compile_batch_plan(
             )
             continue
 
+        uri = canonical_uri(uri)
         schema = catalog.get_entry(uri)
         node_schemas[ref] = schema
         if schema is None:
@@ -161,11 +162,12 @@ def compile_batch_plan(
         if not isinstance(p_dict, dict):
             conflicts.append(f"Node '{ref}' params must be an object.")
             p_dict = {}
-        if uri == NORMAL_URI:
-            try:
-                p_dict = normal_params(p_dict)
-            except ValueError as exc:
-                conflicts.append(f"Node '{ref}': {exc}")
+        try:
+            p_dict = atomic_params(uri, p_dict)
+            inheritance = canonical_keys(uri, spec.get("inheritance", {}))
+        except ValueError as exc:
+            conflicts.append(f"Node '{ref}': {exc}")
+            continue
         if "$outputsize" in p_dict:
             _validate_outputsize(p_dict["$outputsize"], conflicts, ref)
 
@@ -194,7 +196,7 @@ def compile_batch_plan(
                 "ref": ref,
                 "type": uri,
                 "params": dict(p_dict),
-                "inheritance": dict(spec.get("inheritance") or {}),
+                "inheritance": inheritance,
                 "annotations": dict(spec.get("annotations") or {}),
                 **({"position": [float(pos[0]), float(pos[1])]} if pos is not None else {}),
             }
@@ -242,6 +244,8 @@ def compile_batch_plan(
             src_schema = node_schemas.get(from_ref)
 
         if src_schema is not None:
+            if from_pin is not None:
+                from_pin = canonical_pin(src_schema["type_uri"], from_pin, output=True)
             outs = src_schema.get("outputs", [])
             if not outs:
                 conflicts.append(f"connections[{idx}] source {from_ref!r} has no outputs.")
@@ -272,18 +276,21 @@ def compile_batch_plan(
             if ex_id not in existing_nodes_by_id:
                 conflicts.append(f"connections[{idx}] references unknown existing target node '{ex_id}'.")
                 continue
+            ex_def = existing_nodes_by_id[ex_id].get("definition_id", "")
+            to_pin = canonical_pin(ex_def, to_pin)
             if (ex_id, to_pin) in occupied_existing_inputs:
                 conflicts.append(
                     f"connections[{idx}] target '{ex_id}.{to_pin}' is already connected; batch build refuses overwriting existing connections."
                 )
                 continue
-            ex_def = existing_nodes_by_id[ex_id].get("definition_id", "")
             dst_schema = catalog.get_entry(ex_def)
         else:
             if to_ref not in seen_refs:
                 conflicts.append(f"connections[{idx}] references unknown target ref '{to_ref}'.")
                 continue
             dst_schema = node_schemas.get(to_ref)
+            if dst_schema is not None:
+                to_pin = canonical_pin(dst_schema["type_uri"], to_pin)
 
         if (to_ref, to_pin) in batch_occupied_targets:
             conflicts.append(f"connections[{idx}] duplicate target input '{to_ref}.{to_pin}'.")

@@ -6,8 +6,10 @@ from typing import Any, Literal, Optional
 from mcp.types import CallToolResult
 
 from ..catalog import NodeCatalog
-from ..catalog.atomic_nodes import NORMAL_URI, normal_params
+from ..catalog.atomic_nodes import atomic_params, canonical_uri
 from ..dsl import compile_batch_plan
+from ..knowledge.hints import composition
+from ..knowledge.plan import plan_material
 from ..layout import (
     DEFAULT_NODE_HEIGHT,
     DEFAULT_NODE_WIDTH,
@@ -19,6 +21,7 @@ from ..protocol import BridgeRPCError, ErrorCode
 from ..recipes.compose import compose_recipes
 from ..recipes.library import prepare_recipe
 from ..rpc_client import BridgeClientManager
+from .atomic_edits import edit_existing
 from .common import ensure_operation_id, error_result, ok_result, run_bridge_tool
 
 
@@ -178,6 +181,7 @@ def register_authoring_tools(
         Requires explicit graph_id and expected_revision from sd_get_graph_summary.
         """
         op_id = ensure_operation_id(operation_id, "create_node")
+        type_uri = canonical_uri(type_uri)
         payload: dict[str, Any] = {
             "graph_id": graph_id,
             "type_uri": type_uri,
@@ -189,7 +193,7 @@ def register_authoring_tools(
             payload["position"] = position
         if params is not None:
             try:
-                payload["params"] = normal_params(params) if type_uri == NORMAL_URI else params
+                payload["params"] = atomic_params(type_uri, params)
             except ValueError as exc:
                 return error_result(BridgeRPCError(ErrorCode.INVALID_PARAMS, "INVALID_PARAMS", str(exc)))
         if annotations is not None:
@@ -249,7 +253,7 @@ def register_authoring_tools(
             "conflict_policy": conflict_policy,
             "operation_id": op_id,
         }
-        return run_bridge_tool(lambda: client.call("graph.connect_nodes", payload, instance_id=instance_id))
+        return run_bridge_tool(lambda: edit_existing(client, "graph.connect_nodes", payload, instance_id))
 
     @mcp.tool()
     def sd_disconnect_nodes(
@@ -278,7 +282,7 @@ def register_authoring_tools(
             "operation_id": op_id,
         }
         return run_bridge_tool(
-            lambda: client.call("graph.disconnect_nodes", payload, instance_id=instance_id)
+            lambda: edit_existing(client, "graph.disconnect_nodes", payload, instance_id)
         )
 
     @mcp.tool()
@@ -305,7 +309,7 @@ def register_authoring_tools(
             "operation_id": op_id,
         }
         return run_bridge_tool(
-            lambda: client.call("graph.set_node_parameters", payload, instance_id=instance_id)
+            lambda: edit_existing(client, "graph.set_node_parameters", payload, instance_id)
         )
 
     @mcp.tool()
@@ -346,15 +350,85 @@ def register_authoring_tools(
         dry_run: bool = True,
         instance_id: Optional[str] = None,
         operation_id: Optional[str] = None,
+        base: Optional[str] = None,
+        strength: float = 1.0,
+        color: Optional[list[float]] = None,
+        color_space: str = "raw",
+        normal_y: str = "directx",
+        output_nodes: dict[str, str] | list[dict[str, Any]] | None = None,
+        required_channels: Optional[list[str]] = None,
     ) -> CallToolResult:
-        """Preflight a recipe locally or commit in one UndoGroup. Use sd_get_recipe(detail="summary") for ref.param overrides. Commit with dry_run=false and a unique operation_id."""
+        """Preflight one recipe, material.* or assembly.* ID. For material plans pass sd_plan_material options directly, including output_nodes and per-alias overrides. Single recipes use ref.param overrides. Commit with dry_run=false and a unique operation_id."""
         try:
-            recipe = prepare_recipe(recipe_id, overrides)
+            if recipe_id.startswith(("material.", "assembly.")):
+                plan = plan_material(
+                    recipe_id,
+                    base=base,
+                    overrides=overrides,
+                    strength=strength,
+                    color=color,
+                    color_space=color_space,
+                    normal_y=normal_y,
+                    output_nodes=output_nodes,
+                    required_channels=required_channels,
+                    detail="full",
+                )
+                if plan["unsupported"]:
+                    return error_result(
+                        BridgeRPCError(
+                            ErrorCode.UNSUPPORTED_CAPABILITY,
+                            "UNSUPPORTED_CAPABILITY",
+                            "Required channels unavailable in this assembly.",
+                            data={"plan": plan},
+                        )
+                    )
+                dsl = plan.pop("build_args")
+                dsl.pop("dry_run")
+                recipe = {
+                    "id": recipe_id,
+                    "outputs": plan["outputs"],
+                    "batch_dsl": dsl,
+                    "plan": {
+                        k: plan[k]
+                        for k in (
+                            "parts",
+                            "links",
+                            "unbound",
+                            "limitations",
+                            "review_pages",
+                            "warnings",
+                        )
+                        if k in plan
+                    },
+                }
+            else:
+                if (
+                    base is not None
+                    or strength != 1
+                    or color is not None
+                    or color_space != "raw"
+                    or normal_y != "directx"
+                    or output_nodes is not None
+                    or required_channels is not None
+                ):
+                    raise ValueError(
+                        "Material options require a material.* or assembly.* ID."
+                    )
+                recipe = prepare_recipe(recipe_id, overrides)
+        except ValueError as exc:
+            return error_result(
+                BridgeRPCError(ErrorCode.INVALID_PARAMS, "INVALID_PARAMS", str(exc))
+            )
         except BridgeRPCError as err:
             return error_result(err)
         return _batch(
-            graph_id, expected_revision, **recipe["batch_dsl"], dry_run=dry_run,
-            instance_id=instance_id, operation_id=operation_id, recipe=recipe,
+            graph_id,
+            expected_revision,
+            **recipe["batch_dsl"],
+            dry_run=dry_run,
+            instance_id=instance_id,
+            operation_id=operation_id,
+            recipe=recipe,
         )
 
     @mcp.tool()
@@ -452,6 +526,8 @@ def register_authoring_tools(
                 report["dry_run"] = True
                 if recipe:
                     report["recipe_id"] = recipe["id"]
+                    if "plan" in recipe:
+                        report.update(plan=recipe["plan"], outputs=recipe["outputs"])
                     if "parts" in recipe:
                         report.update(parts=recipe["parts"], links=recipe["links"], outputs=recipe["outputs"])
                         connected = {
@@ -462,6 +538,7 @@ def register_authoring_tools(
                         isolated = [alias for alias in recipe["parts"] if alias not in connected]
                         if isolated:
                             report["warnings"].append("Independent recipe parts: " + ", ".join(isolated))
+                        composition(report, recipe, isolated)
                 return ok_result(report)
 
             if not compiled["valid"] or compiled["compiled_payload"] is None:
@@ -493,6 +570,8 @@ def register_authoring_tools(
             commit_res["layout_size_source"] = compiled["layout_size_source"]
             if recipe:
                 commit_res["recipe_id"] = recipe["id"]
+                if "plan" in recipe:
+                    commit_res["plan"] = recipe["plan"]
                 if "parts" in recipe:
                     commit_res.update(parts=recipe["parts"], links=recipe["links"])
                 created = commit_res["created_nodes"]

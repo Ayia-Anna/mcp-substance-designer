@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.3",
+  "schema_version": "1.4",
   "license": "MIT",
   "copyright": "Ayianna",
   "verified_designer_version": "15.1.3",
@@ -7,6 +7,8 @@
   "recipes": [
     {
       "id": "pbr_height_to_maps",
+      "revision": 1,
+      "links": ["technique.normal", "technique.palette", "technique.rough"],
       "aliases": ["高度转贴图", "法线", "粗糙度", "基础色"],
       "title": "Atomic PBR Height-to-Maps Starter",
       "category": "pbr_utility",
@@ -74,6 +76,8 @@
     },
     {
       "id": "pbr_height_to_ao_curvature",
+      "revision": 1,
+      "links": ["technique.normal", "technique.cavity"],
       "aliases": ["高度转环境光遮蔽", "法线", "曲率"],
       "title": "Height to Normal, HBAO & Curvature Smooth Pack",
       "category": "pbr_utility",
@@ -136,6 +140,8 @@
     },
     {
       "id": "surface_dirt_cavity_mask",
+      "revision": 1,
+      "links": ["technique.normal", "technique.mask", "technique.cavity"],
       "aliases": ["缝隙积灰", "污垢", "脏迹", "遮罩"],
       "title": "Cavity Dirt & Dust Accumulation Mask",
       "category": "pbr_utility",
@@ -207,6 +213,8 @@
     },
     {
       "id": "brick_wall_height",
+      "revision": 2,
+      "links": ["technique.normal", "technique.erosion", "technique.relief", "technique.cells"],
       "aliases": ["红砖墙", "砖石", "砖块"],
       "title": "Weathered Brick Wall Height & Normal",
       "category": "masonry",
@@ -220,9 +228,11 @@
         {"node_ref": "chip_slope", "param": "Intensity", "role": "Edge chipping erosion", "suggested_range": [0.05, 0.45]},
         {"node_ref": "brick_bevel", "param": "distance", "role": "Mortar recess width", "suggested_range": [0.01, 0.08]}
       ],
-      "outputs": {"height": "brick_height_levels.unique_filter_output", "normal": "brick_bevel.normal"},
+      "outputs": {"height": "brick_height_levels.unique_filter_output", "normal": "brick_bevel.normal", "brick_face": "brick_tiles.output", "brick_id": "brick_random.output"},
       "recommended_wiring": {
         "height_out": "brick_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput",
+        "brick_face_out": "brick_tiles.output -> brick coverage over mortar",
+        "brick_id_out": "brick_random.output -> per-brick color variation",
         "normal_out": "brick_bevel.normal -> existing:<normal_output>.inputNodeOutput"
       },
       "batch_dsl": {
@@ -237,7 +247,17 @@
           {
             "ref": "brick_tiles",
             "type": "library://builtin/pattern_tile_generator.sbs#tile_generator",
-            "params": {"x_amount": 4, "y_amount": 8}
+            "params": {"x_amount": 4, "y_amount": 8, "position_offset": 0.5}
+          },
+          {
+            "ref": "brick_regions",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill",
+            "params": {}
+          },
+          {
+            "ref": "brick_random",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_random_grayscale",
+            "params": {}
           },
           {
             "ref": "weather_clouds",
@@ -257,7 +277,7 @@
           {
             "ref": "surface_blend",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacity_value": 0.18}
+            "params": {"blendingmode": 1, "opacitymult": 0.18}
           },
           {
             "ref": "brick_height_levels",
@@ -266,6 +286,8 @@
           }
         ],
         "connections": [
+          {"from": "brick_tiles.output", "to": "brick_regions.mask"},
+          {"from": "brick_regions.output", "to": "brick_random.input"},
           {"from": "brick_tiles.output", "to": "chip_slope.Source"},
           {"from": "weather_clouds.output", "to": "chip_slope.Effect"},
           {"from": "chip_slope.Slope_Blur", "to": "brick_bevel.input"},
@@ -277,6 +299,8 @@
     },
     {
       "id": "cobblestone_paving_height",
+      "revision": 2,
+      "links": ["technique.relief", "technique.cells", "technique.bands"],
       "aliases": ["鹅卵石", "石板路", "铺地"],
       "title": "Cobblestone Paving with Flood Fill Slopes",
       "category": "masonry",
@@ -337,12 +361,12 @@
           {
             "ref": "cobble_tilt_blend",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 3, "opacity_value": 0.35}
+            "params": {"blendingmode": 3, "opacitymult": 0.35}
           },
           {
             "ref": "cobble_height_var",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 3, "opacity_value": 0.4}
+            "params": {"blendingmode": 3, "opacitymult": 0.4}
           },
           {
             "ref": "cobble_grit",
@@ -352,7 +376,7 @@
           {
             "ref": "cobble_detail_blend",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacity_value": 0.14}
+            "params": {"blendingmode": 1, "opacitymult": 0.14}
           },
           {
             "ref": "cobble_height_levels",
@@ -378,6 +402,8 @@
     },
     {
       "id": "stone_wall_blocks_height",
+      "revision": 2,
+      "links": ["technique.erosion", "technique.cells"],
       "aliases": ["石墙", "砌块", "砖石"],
       "title": "Ashlar Cut Stone Wall Blocks",
       "category": "masonry",
@@ -433,12 +459,12 @@
           {
             "ref": "stone_tilt_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 3, "opacity_value": 0.3}
+            "params": {"blendingmode": 3, "opacitymult": 0.3}
           },
           {
             "ref": "stone_rand_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 3, "opacity_value": 0.35}
+            "params": {"blendingmode": 3, "opacitymult": 0.35}
           },
           {
             "ref": "stone_height_levels",
@@ -461,6 +487,8 @@
     },
     {
       "id": "wood_planks_height",
+      "revision": 2,
+      "links": ["technique.cells", "technique.fibers", "technique.warp"],
       "aliases": ["木纹", "木板", "地板"],
       "title": "Wood Planks Grain & Height",
       "category": "wood",
@@ -472,7 +500,7 @@
         {"node_ref": "plank_tiles", "param": "x_amount", "role": "Plank columns", "suggested_range": [1, 4]},
         {"node_ref": "plank_tiles", "param": "y_amount", "role": "Plank rows", "suggested_range": [6, 16]},
         {"node_ref": "warped_grain", "param": "intensity", "role": "Wood knot/grain waviness", "suggested_range": [4.0, 28.0]},
-        {"node_ref": "plank_grain_blend", "param": "opacity_value", "role": "Grain relief depth", "suggested_range": [0.1, 0.45]}
+        {"node_ref": "plank_grain_blend", "param": "opacitymult", "role": "Grain relief depth", "suggested_range": [0.1, 0.45]}
       ],
       "outputs": {"height": "plank_height_levels.unique_filter_output", "grain": "warped_grain.unique_filter_output"},
       "recommended_wiring": {
@@ -511,7 +539,7 @@
           {
             "ref": "plank_grain_blend",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacity_value": 0.25}
+            "params": {"blendingmode": 1, "opacitymult": 0.25}
           },
           {
             "ref": "plank_height_levels",
@@ -520,8 +548,8 @@
           }
         ],
         "connections": [
-          {"from": "wood_fibers.output", "to": "warped_grain.input"},
-          {"from": "grain_warp_noise.output", "to": "warped_grain.intensityinput"},
+          {"from": "wood_fibers.output", "to": "warped_grain.input1"},
+          {"from": "grain_warp_noise.output", "to": "warped_grain.inputintensity"},
           {"from": "warped_grain.unique_filter_output", "to": "plank_grain_blend.source"},
           {"from": "plank_tiles.output", "to": "plank_grain_blend.destination"},
           {"from": "plank_grain_blend.unique_filter_output", "to": "plank_height_levels.input1"}
@@ -530,6 +558,8 @@
     },
     {
       "id": "wood_bark_height",
+      "revision": 2,
+      "links": ["technique.erosion", "technique.grain", "technique.fibers", "technique.warp"],
       "aliases": ["树皮", "木纹"],
       "title": "Rough Tree Bark Ridges & Fissures",
       "category": "wood",
@@ -588,7 +618,7 @@
           {
             "ref": "bark_detail_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacity_value": 0.35}
+            "params": {"blendingmode": 1, "opacitymult": 0.35}
           },
           {
             "ref": "bark_height_levels",
@@ -597,8 +627,8 @@
           }
         ],
         "connections": [
-          {"from": "bark_fibers.output", "to": "bark_warp.input"},
-          {"from": "bark_perlin.output", "to": "bark_warp.intensityinput"},
+          {"from": "bark_fibers.output", "to": "bark_warp.input1"},
+          {"from": "bark_perlin.output", "to": "bark_warp.inputintensity"},
           {"from": "bark_warp.unique_filter_output", "to": "bark_carve.Source"},
           {"from": "bark_clouds.output", "to": "bark_carve.Effect"},
           {"from": "bark_carve.Slope_Blur", "to": "bark_highpass.Source"},
@@ -610,6 +640,8 @@
     },
     {
       "id": "metal_edge_wear_mask",
+      "revision": 2,
+      "links": ["technique.normal", "technique.cells", "technique.cavity"],
       "aliases": ["金属磨损", "边缘磨损", "掉漆"],
       "title": "Procedural Metal Edge Wear Mask",
       "category": "metal",
@@ -619,7 +651,7 @@
       "description": "Extracts convex edge masks from a Normal map using Curvature Smooth v2, broken up organically with Clouds 2 grunge.",
       "tunable_parameters": [
         {"node_ref": "wear_curvature", "param": "radius", "role": "Edge wear thickness", "suggested_range": [0.15, 0.85]},
-        {"node_ref": "wear_multiply", "param": "opacity_value", "role": "Grunge breakup strength", "suggested_range": [0.4, 1.0]},
+        {"node_ref": "wear_multiply", "param": "opacitymult", "role": "Grunge breakup strength", "suggested_range": [0.4, 1.0]},
         {"node_ref": "wear_mask_levels", "param": "levelinlow", "role": "Edge chip threshold", "suggested_range": [0.0, 0.01]}
       ],
       "inputs": {"height": {"pin": "wear_normal.input1", "replace": "wear_seed_cells"}},
@@ -660,7 +692,7 @@
           {
             "ref": "wear_multiply",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 3, "opacity_value": 0.85}
+            "params": {"blendingmode": 3, "opacitymult": 0.85}
           },
           {
             "ref": "wear_mask_levels",
@@ -679,6 +711,8 @@
     },
     {
       "id": "brushed_metal_anisotropy",
+      "revision": 2,
+      "links": ["technique.fibers", "technique.anisotropy", "technique.rough"],
       "aliases": ["拉丝金属", "各向异性"],
       "title": "Brushed Metal Streaks & Micro-Scratches",
       "category": "metal",
@@ -688,8 +722,8 @@
       "description": "Directional brushed-metal surface height and roughness driver built from Anisotropic Noise, Directional Blur, and Fine Scratches Grunge.",
       "tunable_parameters": [
         {"node_ref": "brush_blur", "param": "intensity", "role": "Brush streak length", "suggested_range": [4.0, 28.0]},
-        {"node_ref": "brush_blur", "param": "angle", "role": "Brush grain angle", "suggested_range": [0.0, 1.0]},
-        {"node_ref": "brush_scratch_mix", "param": "opacity_value", "role": "Micro-scratch wear intensity", "suggested_range": [0.05, 0.45]},
+        {"node_ref": "brush_blur", "param": "mblurangle", "role": "Brush grain angle", "suggested_range": [0.0, 1.0]},
+        {"node_ref": "brush_scratch_mix", "param": "opacitymult", "role": "Micro-scratch wear intensity", "suggested_range": [0.05, 0.45]},
         {"node_ref": "brush_roughness_remap", "param": "leveloutlow", "role": "Polished metal roughness floor", "suggested_range": [0.15, 0.35]}
       ],
       "outputs": {"height": "brush_height_remap.unique_filter_output", "roughness": "brush_roughness_remap.unique_filter_output"},
@@ -713,8 +747,8 @@
           },
           {
             "ref": "brush_blur",
-            "type": "sbs::compositing::directionalblur",
-            "params": {"intensity": 12.0, "angle": 0.0}
+            "type": "sbs::compositing::dirmotionblur",
+            "params": {"intensity": 12.0, "mblurangle": 0.0}
           },
           {
             "ref": "brush_scratches",
@@ -724,7 +758,7 @@
           {
             "ref": "brush_scratch_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacity_value": 0.2}
+            "params": {"blendingmode": 1, "opacitymult": 0.2}
           },
           {
             "ref": "brush_height_remap",
@@ -748,6 +782,8 @@
     },
     {
       "id": "metal_rust_patina_mask",
+      "revision": 2,
+      "links": ["technique.relief", "technique.grain", "technique.mask", "technique.oxidation"],
       "aliases": ["锈蚀", "金属", "铜绿", "铁锈"],
       "title": "Layered Metal Rust & Oxidation Mask",
       "category": "metal",
@@ -792,17 +828,17 @@
           {
             "ref": "rust_base_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 3, "opacity_value": 0.7}
+            "params": {"blendingmode": 3, "opacitymult": 0.28}
           },
           {
             "ref": "rust_pitting_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacity_value": 0.4}
+            "params": {"blendingmode": 1, "opacitymult": 0.1}
           },
           {
             "ref": "rust_scan",
             "type": "library://builtin/histogram_scan.sbs#histogram_scan",
-            "params": {"Position": 0.46, "Contrast": 0.65}
+            "params": {"Position": 0.39, "Contrast": 0.74}
           }
         ],
         "connections": [
@@ -816,6 +852,8 @@
     },
     {
       "id": "fabric_weave_height",
+      "revision": 2,
+      "links": ["technique.fibers", "technique.warp"],
       "aliases": ["编织", "织物", "布料"],
       "title": "Woven Textile Fabric Height",
       "category": "fabric",
@@ -866,7 +904,7 @@
           }
         ],
         "connections": [
-          {"from": "weave_gen.Height", "to": "warped_weave.input"},
+          {"from": "weave_gen.Height", "to": "warped_weave.input1"},
           {"from": "cloth_folds.output", "to": "warped_weave.inputgradient"},
           {"from": "warped_weave.unique_filter_output", "to": "fabric_height_levels.input1"}
         ]
@@ -874,6 +912,8 @@
     },
     {
       "id": "fabric_heavy_canvas_height",
+      "revision": 2,
+      "links": ["technique.grain", "technique.fibers", "technique.warp"],
       "aliases": ["帆布", "织物", "粗布"],
       "title": "Heavy Canvas & Burlap Slub Textile",
       "category": "fabric",
@@ -884,7 +924,7 @@
       "tunable_parameters": [
         {"node_ref": "canvas_weave", "param": "tile_x", "role": "Horizontal thread density", "suggested_range": [12, 48]},
         {"node_ref": "canvas_weave", "param": "tile_y", "role": "Vertical thread density", "suggested_range": [12, 48]},
-        {"node_ref": "canvas_fuzz_mix", "param": "opacity_value", "role": "Yarn fiber fuzziness", "suggested_range": [0.05, 0.3]},
+        {"node_ref": "canvas_fuzz_mix", "param": "opacitymult", "role": "Yarn fiber fuzziness", "suggested_range": [0.05, 0.3]},
         {"node_ref": "canvas_warp", "param": "intensity", "role": "Natural weave irregularity", "suggested_range": [0.04, 0.22]}
       ],
       "outputs": {"height": "canvas_height_levels.unique_filter_output"},
@@ -913,7 +953,7 @@
           {
             "ref": "canvas_fuzz_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacity_value": 0.14}
+            "params": {"blendingmode": 1, "opacitymult": 0.14}
           },
           {
             "ref": "canvas_folds",
@@ -939,7 +979,7 @@
         "connections": [
           {"from": "canvas_fuzz.output", "to": "canvas_fuzz_mix.source"},
           {"from": "canvas_weave.Height", "to": "canvas_fuzz_mix.destination"},
-          {"from": "canvas_fuzz_mix.unique_filter_output", "to": "canvas_warp.input"},
+          {"from": "canvas_fuzz_mix.unique_filter_output", "to": "canvas_warp.input1"},
           {"from": "canvas_folds.output", "to": "canvas_warp.inputgradient"},
           {"from": "canvas_warp.unique_filter_output", "to": "canvas_soften.Source"},
           {"from": "canvas_soften.Blur_HQ", "to": "canvas_height_levels.input1"}
@@ -948,6 +988,8 @@
     },
     {
       "id": "leather_grain_height",
+      "revision": 2,
+      "links": ["technique.cells", "technique.warp"],
       "aliases": ["皮革", "皮纹"],
       "title": "Organic Pebbled Leather Grain",
       "category": "fabric",
@@ -993,7 +1035,7 @@
           {
             "ref": "leather_cell_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacity_value": 0.28}
+            "params": {"blendingmode": 1, "opacitymult": 0.28}
           },
           {
             "ref": "leather_warp",
@@ -1014,7 +1056,7 @@
         "connections": [
           {"from": "leather_cells_micro.output", "to": "leather_cell_mix.source"},
           {"from": "leather_cells_macro.output", "to": "leather_cell_mix.destination"},
-          {"from": "leather_cell_mix.unique_filter_output", "to": "leather_warp.input"},
+          {"from": "leather_cell_mix.unique_filter_output", "to": "leather_warp.input1"},
           {"from": "leather_creases.output", "to": "leather_warp.inputgradient"},
           {"from": "leather_warp.unique_filter_output", "to": "leather_smooth.Source"},
           {"from": "leather_smooth.Blur_HQ", "to": "leather_height_levels.input1"}
@@ -1023,6 +1065,8 @@
     },
     {
       "id": "terrain_erosion_height",
+      "revision": 2,
+      "links": ["technique.erosion", "technique.cells"],
       "aliases": ["地形", "侵蚀", "山岩"],
       "title": "Eroded Rocky Terrain Height",
       "category": "terrain",
@@ -1066,7 +1110,7 @@
           {
             "ref": "terrain_blend",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacity_value": 0.45}
+            "params": {"blendingmode": 1, "opacitymult": 0.45}
           },
           {
             "ref": "terrain_height_levels",
@@ -1085,6 +1129,8 @@
     },
     {
       "id": "sand_dunes_ripples_height",
+      "revision": 2,
+      "links": ["technique.grain", "technique.warp"],
       "aliases": ["沙丘", "沙漠", "风沙"],
       "title": "Wind-Swept Sand Dunes & Ripples",
       "category": "terrain",
@@ -1095,7 +1141,7 @@
       "tunable_parameters": [
         {"node_ref": "sand_ripples", "param": "Tiling", "role": "Wind ripple frequency", "suggested_range": [6, 24]},
         {"node_ref": "sand_ripple_warp", "param": "intensity", "role": "Wind wave meandering", "suggested_range": [4.0, 24.0]},
-        {"node_ref": "sand_dune_mix", "param": "opacity_value", "role": "Ripple vs macro dune balance", "suggested_range": [0.2, 0.6]}
+        {"node_ref": "sand_dune_mix", "param": "opacitymult", "role": "Ripple vs macro dune balance", "suggested_range": [0.2, 0.6]}
       ],
       "outputs": {"height": "sand_height_levels.unique_filter_output"},
       "recommended_wiring": {
@@ -1138,12 +1184,12 @@
           {
             "ref": "sand_dune_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacity_value": 0.38}
+            "params": {"blendingmode": 1, "opacitymult": 0.38}
           },
           {
             "ref": "sand_grain_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacity_value": 0.06}
+            "params": {"blendingmode": 1, "opacitymult": 0.06}
           },
           {
             "ref": "sand_height_levels",
@@ -1152,8 +1198,8 @@
           }
         ],
         "connections": [
-          {"from": "sand_ripples.Simple_Gradient_2", "to": "sand_ripple_warp.input"},
-          {"from": "sand_wind_noise.output", "to": "sand_ripple_warp.intensityinput"},
+          {"from": "sand_ripples.Simple_Gradient_2", "to": "sand_ripple_warp.input1"},
+          {"from": "sand_wind_noise.output", "to": "sand_ripple_warp.inputintensity"},
           {"from": "sand_ripple_warp.unique_filter_output", "to": "sand_dune_mix.source"},
           {"from": "sand_macro_dunes.output", "to": "sand_dune_mix.destination"},
           {"from": "sand_grain.output", "to": "sand_grain_mix.source"},
@@ -1164,6 +1210,8 @@
     },
     {
       "id": "cracked_mud_ground_height",
+      "revision": 2,
+      "links": ["technique.erosion", "technique.relief", "technique.cells", "technique.bands"],
       "aliases": ["龟裂泥土", "干涸", "泥地"],
       "title": "Desiccated Cracked Mud Plates",
       "category": "terrain",
@@ -1219,7 +1267,7 @@
           {
             "ref": "mud_surface_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacity_value": 0.2}
+            "params": {"blendingmode": 1, "opacitymult": 0.2}
           },
           {
             "ref": "mud_height_levels",
@@ -1240,6 +1288,8 @@
     },
     {
       "id": "plaster_stucco_wall_height",
+      "revision": 2,
+      "links": ["technique.erosion", "technique.grain"],
       "aliases": ["灰泥墙", "石膏墙", "抹灰"],
       "title": "Aged Plaster & Troweled Stucco Wall",
       "category": "wall",
@@ -1250,7 +1300,7 @@
       "tunable_parameters": [
         {"node_ref": "plaster_trowel", "param": "Intensity", "role": "Trowel smear & flaking depth", "suggested_range": [0.1, 0.5]},
         {"node_ref": "plaster_soften", "param": "Intensity", "role": "Plaster finish smoothness", "suggested_range": [0.2, 2.0]},
-        {"node_ref": "plaster_grit_mix", "param": "opacity_value", "role": "Fine stucco sand grain", "suggested_range": [0.05, 0.35]}
+        {"node_ref": "plaster_grit_mix", "param": "opacitymult", "role": "Fine stucco sand grain", "suggested_range": [0.05, 0.35]}
       ],
       "outputs": {"height": "plaster_height_levels.unique_filter_output"},
       "recommended_wiring": {
@@ -1294,12 +1344,12 @@
           {
             "ref": "plaster_macro_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacity_value": 0.45}
+            "params": {"blendingmode": 1, "opacitymult": 0.45}
           },
           {
             "ref": "plaster_grit_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacity_value": 0.16}
+            "params": {"blendingmode": 1, "opacitymult": 0.16}
           },
           {
             "ref": "plaster_height_levels",
@@ -1321,6 +1371,8 @@
     },
     {
       "id": "poured_concrete_wall_height",
+      "revision": 2,
+      "links": ["technique.relief", "technique.cells"],
       "aliases": ["混凝土", "水泥墙", "清水混凝土"],
       "title": "Formwork Poured Concrete Wall with Air Pores",
       "category": "wall",
@@ -1332,7 +1384,7 @@
         {"node_ref": "concrete_panels", "param": "x_amount", "role": "Formwork panel columns", "suggested_range": [1, 4]},
         {"node_ref": "concrete_panels", "param": "y_amount", "role": "Formwork panel rows", "suggested_range": [2, 8]},
         {"node_ref": "concrete_panel_bevel", "param": "distance", "role": "Panel seam width", "suggested_range": [0.005, 0.03]},
-        {"node_ref": "concrete_pores_mix", "param": "opacity_value", "role": "Air-bubble pitting depth", "suggested_range": [0.08, 0.35]}
+        {"node_ref": "concrete_pores_mix", "param": "opacitymult", "role": "Air-bubble pitting depth", "suggested_range": [0.08, 0.35]}
       ],
       "outputs": {"height": "concrete_height_levels.unique_filter_output", "mottling": "concrete_clouds.output"},
       "recommended_wiring": {
@@ -1371,12 +1423,12 @@
           {
             "ref": "concrete_mottle_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacity_value": 0.22}
+            "params": {"blendingmode": 1, "opacitymult": 0.22}
           },
           {
             "ref": "concrete_pores_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 2, "opacity_value": 0.18}
+            "params": {"blendingmode": 2, "opacitymult": 0.18}
           },
           {
             "ref": "concrete_height_levels",
@@ -1396,6 +1448,8 @@
     },
     {
       "id": "ceramic_wall_tiles_height",
+      "revision": 2,
+      "links": ["technique.relief", "technique.cells"],
       "aliases": ["瓷砖", "釉面", "墙砖"],
       "title": "Glazed Ceramic Wall Tiles with Grout & Micro-Tilt",
       "category": "wall",
@@ -1407,7 +1461,7 @@
         {"node_ref": "ceramic_tiles", "param": "x_amount", "role": "Tile columns", "suggested_range": [4, 16]},
         {"node_ref": "ceramic_tiles", "param": "y_amount", "role": "Tile rows", "suggested_range": [4, 24]},
         {"node_ref": "ceramic_bevel", "param": "distance", "role": "Grout seam & glaze bevel width", "suggested_range": [0.01, 0.05]},
-        {"node_ref": "ceramic_tilt_mix", "param": "opacity_value", "role": "Hand-laid tile tilt intensity", "suggested_range": [0.02, 0.15]}
+        {"node_ref": "ceramic_tilt_mix", "param": "opacitymult", "role": "Hand-laid tile tilt intensity", "suggested_range": [0.02, 0.15]}
       ],
       "outputs": {"height": "ceramic_height_levels.unique_filter_output", "tile_mask": "ceramic_tiles.output", "tile_id": "ceramic_rand_gray.output"},
       "recommended_wiring": {
@@ -1452,12 +1506,12 @@
           {
             "ref": "ceramic_tilt_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 3, "opacity_value": 0.08}
+            "params": {"blendingmode": 3, "opacitymult": 0.08}
           },
           {
             "ref": "ceramic_rand_mix",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 3, "opacity_value": 0.1}
+            "params": {"blendingmode": 3, "opacitymult": 0.1}
           },
           {
             "ref": "ceramic_height_levels",
@@ -1480,6 +1534,8 @@
     },
     {
       "id": "cel_cloud_bands",
+      "revision": 1,
+      "links": ["technique.warp", "technique.bands", "technique.mask", "technique.palette"],
       "title": "Cel Cloud Banks",
       "aliases": ["风格化", "卡通", "云朵", "云层", "赛璐璐", "二次元"],
       "category": "stylized",
@@ -1517,6 +1573,8 @@
     },
     {
       "id": "atlas_contour_lines",
+      "revision": 1,
+      "links": ["technique.bands", "technique.palette"],
       "title": "Ink Contour Map",
       "aliases": ["风格化", "等高线", "地图", "描边", "版画"],
       "category": "stylized",
@@ -1549,6 +1607,8 @@
     },
     {
       "id": "facet_crystal_planes",
+      "revision": 1,
+      "links": ["technique.cells", "technique.bands", "technique.palette"],
       "title": "Low Poly Gem Facets",
       "aliases": ["风格化", "低多边形", "水晶", "宝石", "切面"],
       "category": "stylized",
@@ -1580,6 +1640,8 @@
     },
     {
       "id": "carved_woodcut_grain",
+      "revision": 1,
+      "links": ["technique.fibers", "technique.warp", "technique.bands", "technique.mask"],
       "title": "Woodcut Ink Grain",
       "aliases": ["风格化", "木刻", "木纹", "手绘", "版画"],
       "category": "stylized",
@@ -1613,6 +1675,8 @@
     },
     {
       "id": "dragon_scale_armor",
+      "revision": 1,
+      "links": ["technique.cells", "technique.bands", "technique.palette"],
       "title": "Dragon Scale Rows",
       "aliases": ["风格化", "龙鳞", "鱼鳞", "铠甲", "瓦片"],
       "category": "stylized",
@@ -1644,6 +1708,8 @@
     },
     {
       "id": "glass_leaded_mosaic",
+      "revision": 1,
+      "links": ["technique.cells", "technique.bands", "technique.palette"],
       "title": "Stained Glass Panes",
       "aliases": ["风格化", "彩绘玻璃", "教堂", "马赛克", "镶嵌"],
       "category": "stylized",
@@ -1679,6 +1745,8 @@
     },
     {
       "id": "manga_speed_hatching",
+      "revision": 1,
+      "links": ["technique.fibers", "technique.bands", "technique.mask"],
       "title": "Manga Speed Hatching",
       "aliases": ["风格化", "漫画", "排线", "速度线", "速写"],
       "category": "stylized",
@@ -1712,6 +1780,8 @@
     },
     {
       "id": "lava_emissive_fissures",
+      "revision": 1,
+      "links": ["technique.cells", "technique.warp", "technique.bands", "technique.light"],
       "title": "Molten Fissures",
       "aliases": ["熔岩", "岩浆", "裂缝", "发光", "风格化"],
       "category": "effects",
@@ -1747,6 +1817,8 @@
     },
     {
       "id": "foam_shallow_water",
+      "revision": 1,
+      "links": ["technique.cells", "technique.warp", "technique.bands"],
       "title": "Shallow Water Foam",
       "aliases": ["海水", "泡沫", "水面", "海浪", "风格化"],
       "category": "effects",
@@ -1782,6 +1854,8 @@
     },
     {
       "id": "portal_swirl_ribbons",
+      "revision": 1,
+      "links": ["technique.warp", "technique.mask", "technique.light"],
       "title": "Vortex Ribbons",
       "aliases": ["漩涡", "传送门", "魔法", "能量", "风格化"],
       "category": "effects",
@@ -1815,6 +1889,8 @@
     },
     {
       "id": "frost_ice_shards",
+      "revision": 1,
+      "links": ["technique.mask", "technique.rough"],
       "title": "Frosted Ice Shards",
       "aliases": ["冰霜", "冰晶", "冰面", "冰花"],
       "category": "effects",
@@ -1848,6 +1924,8 @@
     },
     {
       "id": "rain_runoff_mask",
+      "revision": 1,
+      "links": ["technique.mask", "technique.wet"],
       "title": "Rain Runoff Trails",
       "aliases": ["雨痕", "水渍", "流挂", "潮湿", "玻璃"],
       "category": "effects",
@@ -1879,6 +1957,8 @@
     },
     {
       "id": "hex_energy_shield",
+      "revision": 1,
+      "links": ["technique.cells", "technique.light"],
       "title": "Hex Energy Shield",
       "aliases": ["科幻", "蜂窝", "六边形", "护盾", "发光"],
       "category": "industrial",
@@ -1910,6 +1990,8 @@
     },
     {
       "id": "vent_diamond_grille",
+      "revision": 1,
+      "links": ["technique.relief", "technique.cells", "technique.mask"],
       "title": "Expanded Metal Grille",
       "aliases": ["金属网", "通风口", "菱形网", "格栅"],
       "category": "industrial",
@@ -1941,6 +2023,8 @@
     },
     {
       "id": "hull_access_panels",
+      "revision": 1,
+      "links": ["technique.relief", "technique.cells", "technique.palette"],
       "title": "Sci-fi Access Panels",
       "aliases": ["科幻", "舰体", "装甲板", "分件", "硬表面"],
       "category": "industrial",
@@ -1974,6 +2058,8 @@
     },
     {
       "id": "foil_crumpled_relief",
+      "revision": 1,
+      "links": ["technique.mask"],
       "title": "Crumpled Foil",
       "aliases": ["锡纸", "金箔", "褶皱", "包装"],
       "category": "finishes",
@@ -2005,6 +2091,8 @@
     },
     {
       "id": "marble_vein_inlay",
+      "revision": 1,
+      "links": ["technique.mask"],
       "title": "Marble Vein Inlay",
       "aliases": ["大理石", "矿脉", "玉石", "石材", "镶金"],
       "category": "finishes",
@@ -2036,6 +2124,8 @@
     },
     {
       "id": "paper_handmade_pulp",
+      "revision": 1,
+      "links": ["technique.fibers", "technique.mask"],
       "title": "Handmade Paper Fibers",
       "aliases": ["纸张", "纤维", "羊皮纸", "手工纸", "水彩"],
       "category": "finishes",
@@ -2067,6 +2157,8 @@
     },
     {
       "id": "moss_patch_clusters",
+      "revision": 1,
+      "links": ["technique.erosion", "technique.grain", "technique.mask"],
       "title": "Moss Colony Islands",
       "aliases": ["苔藓", "青苔", "植被", "生长"],
       "category": "organic",
@@ -2101,6 +2193,8 @@
     },
     {
       "id": "coral_porous_skeleton",
+      "revision": 1,
+      "links": ["technique.relief", "technique.cells", "technique.mask"],
       "title": "Porous Coral Skeleton",
       "aliases": ["珊瑚", "海绵", "多孔", "骨骼"],
       "category": "organic",

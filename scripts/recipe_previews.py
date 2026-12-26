@@ -12,31 +12,24 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageStat
+from sd_mcp_server.catalog.atomic_nodes import atomic_params
 from sd_mcp_server.recipes import load_recipe_catalog
 from sd_mcp_server.sat import SATBackend
 
 
-def _atomic(node, pins, pin_id, spec):
+def _atomic(node, pins, pin_id, spec, color=False):
     kind = spec["type"].split("::")[-1]
     pin = ET.SubElement(pins, "compOutput")
     _value(pin, "uid", pin_id)
-    _value(pin, "comptype", 1 if kind in ("normal", "gradient") or spec["params"].get("colorswitch") else 2)
+    _value(pin, "comptype", 1 if color or kind in ("normal", "gradient") or spec["params"].get("colorswitch") else 2)
     impl = ET.SubElement(ET.SubElement(node, "compImplementation"), "compFilter")
-    _value(impl, "filter", "dirmotionblur" if kind == "directionalblur" else kind)
+    _value(impl, "filter", kind)
     params = ET.SubElement(impl, "parameters")
-    for key, value in spec["params"].items():
+    for key, value in atomic_params(spec["type"], spec["params"]).items():
         param = ET.SubElement(params, "parameter")
-        _value(
-            param,
-            "name",
-            {"angle": "mblurangle", "opacity_value": "opacitymult"}.get(
-                key, key
-            ),
-        )
+        _value(param, "name", key)
         _value(param, "relativeTo", 0)
         tag = "Float1"
-        if kind == "levels":
-            value = [value] * 3 + [0 if key.endswith("low") else 1]
         if isinstance(value, list):
             tag = "Float4"
             value = " ".join(map(str, value))
@@ -70,6 +63,7 @@ def _package(recipes, packages, target):
         outputs = ET.SubElement(graph, "graphOutputs")
         nodes = ET.SubElement(graph, "compNodes")
         sources = {}
+        color_sources = set()
 
         def connect(node, pin, source, sources=sources):
             connections = node.find("connections")
@@ -88,16 +82,19 @@ def _package(recipes, packages, target):
             for edge in dsl["connections"]:
                 ref, pin = edge["to"].split(".")
                 if ref == spec["ref"]:
-                    kind = spec["type"].split("::")[-1]
-                    if kind in {"directionalwarp", "warp"}:
-                        pin = {"input": "input1", "intensityinput": "inputintensity"}.get(pin, pin)
                     connect(node, pin, edge["from"])
             _value(ET.SubElement(node, "GUILayout"), "gpos", f"{node_id} 0 0")
             pins = ET.SubElement(node, "compOutputs")
             if spec["type"].startswith("sbs::"):
                 pin_id = next(ids)
                 sources[spec["ref"] + ".unique_filter_output"] = node_id, pin_id
-                _atomic(node, pins, pin_id, spec)
+                color = spec["type"].endswith("::blend") and any(
+                    edge["to"] == spec["ref"] + ".destination" and edge["from"] in color_sources
+                    for edge in dsl["connections"]
+                )
+                _atomic(node, pins, pin_id, spec, color)
+                if pins.find("compOutput/comptype").get("v") == "1":
+                    color_sources.add(spec["ref"] + ".unique_filter_output")
                 continue
             path, name = spec["type"].removeprefix("library://builtin/").split("#")
             assert Path(path).name == path
@@ -143,6 +140,8 @@ def _package(recipes, packages, target):
                 pin = ET.SubElement(pins, "compOutput")
                 _value(pin, "uid", pin_id)
                 _value(pin, "comptype", 2 if output.find("channels") is not None else 1)
+                if output.find("channels") is None:
+                    color_sources.add(spec["ref"] + "." + name)
                 bridge = ET.SubElement(bridges, "outputBridging")
                 _value(bridge, "uid", pin_id)
                 _value(bridge, "identifier", name)

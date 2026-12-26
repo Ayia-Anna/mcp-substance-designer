@@ -75,6 +75,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comma-separated toolsets to register (inspect,authoring,vision,publishing,advanced).",
     )
     parser.add_argument(
+        "--tool-profile",
+        choices=["full", "material"],
+        default=None,
+        help="Limit enabled toolsets to the material preset workflow. Default: full.",
+    )
+    parser.add_argument(
         "--log-level",
         default=None,
         help="Logging level written strictly to stderr (DEBUG, INFO, WARNING, ERROR).",

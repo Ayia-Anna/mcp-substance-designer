@@ -20,103 +20,103 @@
   "brick_wall_height": {
     "port": "height",
     "sample_height": null,
-    "fingerprint": "b8d700036b248748838e24aeb208c3d27f025e7878ce109b04e4d812d35edb46",
-    "sha256": "ab3f8abe0183c15bb9813ffe52f7149af174a0d5c6ed548ba761536d9ad589a3"
+    "fingerprint": "75e086a44f890dab217e1e52685b052d6067db50eb76cd8ad0c58e796485ab9f",
+    "sha256": "a40b36f2fa25ab5dbb97444b7a2b9987c5c3c9d1400cbed93b9d6083b09bce2b"
   },
   "cobblestone_paving_height": {
     "port": "height",
     "sample_height": null,
-    "fingerprint": "3995c7868bc0ece7405fd4bd95367a9f9ba21d8681c2ea278fb5979b2a6e45d5",
+    "fingerprint": "9756205cb93c90d5adec44db4097365d8839e84459553fc79eacb79afe710bc6",
     "sha256": "189033a8a8d88cb045e79afd895f831e17f68064ab5ebe6dae4cbea87c108ca4"
   },
   "stone_wall_blocks_height": {
     "port": "height",
     "sample_height": null,
-    "fingerprint": "c4ed21fcb862ee6d8f19e404fa624094174b7d68001b7e338f40821f7683816d",
+    "fingerprint": "17e7e41fb71bd4da7da8eb2caebf375e0d47dc6de2c68b07bd41d700accdd5bb",
     "sha256": "5e9d4342ddf6d764d5520baf24845f258d260802e03f9a7e8c594e3c5a159947"
   },
   "wood_planks_height": {
     "port": "height",
     "sample_height": null,
-    "fingerprint": "6aae888246268d68f6b3197cf74f91976a12868790db2a32b69af18747806a59",
+    "fingerprint": "995760610c4305e600772ca9d5c32df4b67770ea07cec4789ca169abb820e4ab",
     "sha256": "9c84434a74bbf0c0696799707fd488b56e64bfc0c0a0172dc9924cec0d1d8dfb"
   },
   "wood_bark_height": {
     "port": "height",
     "sample_height": null,
-    "fingerprint": "54cd8658f20a38acabf3d58dd631dbd910fc2de91b1f97e0b78658a58cb02d83",
+    "fingerprint": "0995cf27a2095a3fb3da5019544dfa6186bcd316c886a1ff14c24dda7ca5a036",
     "sha256": "a86bf7fb81d9a967c872668c71d0f3001f41acabc805539dc16f83446a07ae11"
   },
   "metal_edge_wear_mask": {
     "port": "wear_mask",
     "sample_height": null,
-    "fingerprint": "1be3164d9693cfe4f0c14b1981b220af47529e3a8c407d8b8f83892ae0cb16a0",
+    "fingerprint": "39f5e5b77ca0e33661401dbc7d651a92bf7b943f4084e33757f481d246d0a7f7",
     "sha256": "7206912af23fd62de239dff374760ed2edf8b47896a40747eb6fcf0e37774b56"
   },
   "brushed_metal_anisotropy": {
     "port": "height",
     "sample_height": null,
-    "fingerprint": "370ad50b9b187d97cc600c27b23363320ef62df8914912c3859faf1e5b348c37",
+    "fingerprint": "47837c0acba45b8993e9e5827b22d62b8a8d06a35c423ea152c7ea83aa85a101",
     "sha256": "608338faa41f316cd397abac133d8f3227a6636f6410b867f36aa2e40f72410f"
   },
   "metal_rust_patina_mask": {
     "port": "rust_mask",
     "sample_height": null,
-    "fingerprint": "2f5d648f624c3aeffdd9e73882f6133dfb1ce2b304cd7d9eae3bb6132c644a7b",
-    "sha256": "940c46653c15725fd5b227ffa9eab67ea52849bfb15cbcaeee82170203ca9512"
+    "fingerprint": "28dfb25124aae3cd88108edcb577f97b40df6e2feb840a055889a8bb2c9e71a0",
+    "sha256": "d8f59958a986b2ff15267c3b86bd39196c2015b536c7d3c2814fa643b3e7de8d"
   },
   "fabric_weave_height": {
     "port": "height",
     "sample_height": null,
-    "fingerprint": "ff2b05fb0ec62fab7dc6e3b690c2980afc163c2fb78815c80ee4fa6e3765a6ac",
+    "fingerprint": "5f1c825c741ff83355bad2ba6abe78ae61c17073345183427a9671689fc5d36e",
     "sha256": "c8f4e8ed07a0fa472fa418504034c669a9bfe5e4b61845fcf3dfa36a63e7963d"
   },
   "fabric_heavy_canvas_height": {
     "port": "height",
     "sample_height": null,
-    "fingerprint": "5563fb8adc579627d6fff0044c13775056877198bf7f9e43048ed30f54837df9",
+    "fingerprint": "84a4468d876539d8f720276a068fcd00b4026a43cb4736c9f5b184ea266f1a71",
     "sha256": "a6a1cc344d39596128594c13a8a2588bde8cf20d320c280b673262f6d793eba9"
   },
   "leather_grain_height": {
     "port": "height",
     "sample_height": null,
-    "fingerprint": "a7609fe8b0e3c517a118c7ed36f8ebf6603e2599b7f7557d27071b2cd66bfac9",
+    "fingerprint": "09aa3cc0283b21b377ce3ebbd1e63ac50c9890ecaef8386815fa81033a01c216",
     "sha256": "465d495b03d4dd2acc1a9037f66d1ce89485ff3970084ffac0878658cfb2cb2b"
   },
   "terrain_erosion_height": {
     "port": "height",
     "sample_height": null,
-    "fingerprint": "8b65def30ea9c380fc3af34f41c2f1b785885b7db011ac504041317481bd5be9",
+    "fingerprint": "e357b847e56951738c47cb30dcd57f4ff13c559c0122c85680a00975146bb7a4",
     "sha256": "f473df03517d470fad0f742f0a24a4744208b777f4a2a2ffa3a820a9684ad343"
   },
   "sand_dunes_ripples_height": {
     "port": "height",
     "sample_height": null,
-    "fingerprint": "bdae30752bd575a25e86f8d733cbd9da64fd58e9265b5cf539c9a3fa4dbcab68",
+    "fingerprint": "f9783355aa45c2efd02184d4d181b2564267b5b653ee4090c7904303dfeb0f09",
     "sha256": "03561500835d54b8f889735173696ee012a6bb1ec852c1f620433bdce77a0c71"
   },
   "cracked_mud_ground_height": {
     "port": "height",
     "sample_height": null,
-    "fingerprint": "9a0a516da7737bb48a04ee8069c6cd0be2745cf97252e4403fde2ae8fb298162",
+    "fingerprint": "dec7c7f01aa84b0a1555ba2157207b890b989012f810d187c7d58495b3ee4701",
     "sha256": "6e95320c1d5c6c5468919a1ec6b1d17ae6120dd5a3d0ea78eb186250b8ef9d29"
   },
   "plaster_stucco_wall_height": {
     "port": "height",
     "sample_height": null,
-    "fingerprint": "84ddf3f139e4d7b0ce3d263edc0fdf03073be55ca4dde22e0aa21a7b7e129809",
+    "fingerprint": "b222f64e12c6f615a38f9dca7477b55b685ee89dde4fc8a8b3a441bc491e6c88",
     "sha256": "9e2d04f8ac9931524f14de1e056154e0811b55c9538ea73d981fb3af6f10615e"
   },
   "poured_concrete_wall_height": {
     "port": "height",
     "sample_height": null,
-    "fingerprint": "ec0b9460cd7870cf16aaf5d68bba876956a854c5245fea195a730d19e86cc79c",
+    "fingerprint": "51e969643b5bfd60271e48621a6abd94dd5a82aba9332a579a2b39d025bf6a13",
     "sha256": "999a3bc0a134e61888e6b65be7f33c1f3d800ec461007cad452c985e0b7eeadc"
   },
   "ceramic_wall_tiles_height": {
     "port": "height",
     "sample_height": null,
-    "fingerprint": "02f4f84e918fb2c2fd5026dd85f0d65aa4920b943715165960ee6f33b6739f0d",
+    "fingerprint": "42fb0e4c5ba9ef32c9a3bdcfeb338772e20c1805cc228ddf8c237d4713e575d7",
     "sha256": "7a0c7a8ca98ae57213a711b8eae48e27559a188fca73d8af9d8ae82b4f886c5d"
   },
   "cel_cloud_bands": {
@@ -189,7 +189,7 @@
     "port": "wet",
     "sample_height": null,
     "fingerprint": "acc3b91dbe5dd1ab4bd2b3a825567b8dde0693652042d0771f4cf27125f49647",
-    "sha256": "e83f8e2fc0b5e6b7d6b34489659faa00cd2e49c0a12f8d35549d798a22710919"
+    "sha256": "53e827cd544893aaa73fa4e8954c9c756262f580ff1aeea0fa8ea8829200805e"
   },
   "hex_energy_shield": {
     "port": "emissive",

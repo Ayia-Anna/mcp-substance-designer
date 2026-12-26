@@ -51,7 +51,8 @@ def start_bridge(
     auth_token = InstanceRegistry.generate_auth_token()
 
     handles = HandleRegistry(sd_env)
-    permissions = PermissionController(allow_execute_python=use_qt is True)
+    # The dock restores its local preference only after it can ask for approval.
+    permissions = PermissionController()
     handlers = build_handler_registry(
         handles=handles,
         instance_id=instance_id,

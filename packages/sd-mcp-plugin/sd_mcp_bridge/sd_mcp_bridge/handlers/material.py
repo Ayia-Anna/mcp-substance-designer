@@ -1,29 +1,17 @@
 """Native PBR Render evaluation in a private package, independent of the editor's 3D view."""
 
-from contextlib import ExitStack
-import secrets
 import hashlib
 import xml.etree.ElementTree as ET
 import json
 from collections import OrderedDict
-import shutil
-import tempfile
-from pathlib import Path
 
-from ..instances import _restrict_dir_permissions, _restrict_file_permissions
-from ..protocol import BridgeRPCError, ErrorCode
-from ..revisions import compute_graph_revision
-from ..sd_env import check_compute_budget
 from ..sd_value_codec import normalize_inheritance_mode
 from ..sdk_errors import SDK_ERRORS
 from ..texture_io import (
     _extract_sd_texture,
     _find_output_property,
     _save_texture,
-    cleanup_expired_previews,
     copy_texture_pixels_to_npy_bytes,
-    get_preview_tmp_root,
-    isolated_graph,
 )
 from .nodes import _invalid, _resolve_library_resource
 
@@ -31,6 +19,8 @@ STUDIO_URI = "library://builtin/panorama_shape.sbs#panorama_shape"
 SKY_URI = "library://builtin/panorama_physical_sun_sky.sbs#panorama_physical_sun_sky"
 RENDER_URI = "library://builtin/pbr_render2.sbs#PBR_render"
 PASSES = ("output", "raw_irradiance", "raw_specular", "normalws", "normal", "uv")
+BATCH_MAX_VIEWS = 6
+BATCH_MAX_SIZE = 1024
 PINS = {
     key.lower().replace("_", ""): key
     for key in (
@@ -120,6 +110,7 @@ def inventory(outputs, connections):
         flags=FLAGS,
         binary_enums=ENUMS,
         limits=LIMITS,
+        batch_render={"max_views": BATCH_MAX_VIEWS, "max_size": BATCH_MAX_SIZE},
     )
 
 
@@ -339,10 +330,17 @@ def create_node(handler, target, resource, values, size):
     return node
 
 
-def evaluate(
+def resolve_resources(handler, light_uri, cleanup):
+    return {
+        uri: _resolve_library_resource(handler.env, uri, cleanup=cleanup)
+        for uri in (RENDER_URI, light_uri)
+        if uri
+    }
+
+
+def bind_render(
     handler, target, links, values, light_uri, lighting, size, path, resources
 ):
-    category = handler.env.get_property_category()
     node = create_node(handler, target, resources[RENDER_URI], values, size)
     if light_uri:
         light = create_node(handler, target, resources[light_uri], lighting, size)
@@ -359,7 +357,11 @@ def evaluate(
         probe = target.newNode("sbs::compositing::output")
         if node.newPropertyConnectionFromId(output, probe, "inputNodeOutput") is None:
             raise ValueError(f"Could not bind render output {output}")
-    target.compute()
+    return node
+
+
+def save_passes(handler, node, size, path):
+    category = handler.env.get_property_category()
     for output, destination in path.items():
         tex = _extract_sd_texture(node, _find_output_property(node, output, category))
         if tex is None:
@@ -367,6 +369,16 @@ def evaluate(
         dimensions, _ = _save_texture(tex, destination)
         if dimensions != [size, size]:
             raise ValueError(f"Unexpected native render size {dimensions}")
+
+
+def evaluate(
+    handler, target, links, values, light_uri, lighting, size, path, resources
+):
+    node = bind_render(
+        handler, target, links, values, light_uri, lighting, size, path, resources
+    )
+    target.compute()
+    save_passes(handler, node, size, path)
 
 
 # Designer dispatches render calls on the main thread.
@@ -474,129 +486,6 @@ def remember(key, paths):
 
 
 def render(handler, params):
-    values = settings(params)
-    size = params.get("size", 512)
-    if (
-        type(size) is not int
-        or size not in (256, 512, 1024, 2048, 4096)
-        or (size == 4096 and params.get("passes", ["output"]) != ["output"])
-        or not params.get("graph_id")
-    ):
-        raise _invalid(
-            "Specify graph_id and side 256/512/1024/2048 or 4096 for beauty only."
-        )
-    gid, graph = handler.handles.resolve_graph(params["graph_id"], user_only=True)
-    iid = handler.instance_id
-    edges, snapshots = [], []
-    rev = compute_graph_revision(
-        iid,
-        gid,
-        graph,
-        handler.env,
-        handler.codec,
-        edges_out=edges,
-        summary_nodes=snapshots,
-    )
-    links = sources(snapshots, edges)
-    controls = params.get("controls", {})
-    apply_controls(controls, links, values)
-    passes = params.get("passes", ["output"])
-    if (
-        not isinstance(passes, list)
-        or not passes
-        or any(p not in PASSES for p in passes)
-        or len(set(passes)) != len(passes)
-    ):
-        raise _invalid("Expected distinct native PBR passes.")
-    mode, light_uri, lighting = lighting_setup(params, links, values)
-    check_compute_budget(graph, 2048, handler.env, handler.codec)
-    cleanup_expired_previews(iid, state_dir=handler.state_dir)
-    root = get_preview_tmp_root(iid, state_dir=handler.state_dir)
-    paths = {}
-    hit = False
-    key = None
-    strategy = "bypass"
-    try:
-        for output in passes:
-            directory = root / ("prev_" + secrets.token_hex(8))
-            directory.mkdir(mode=0o700)
-            paths[output] = directory / "preview.png"
-            _restrict_dir_permissions(directory)
-        with tempfile.TemporaryDirectory(dir=directory) as tmp, ExitStack() as cleanup:
-            resources = {
-                uri: _resolve_library_resource(handler.env, uri, cleanup=cleanup)
-                for uri in ([RENDER_URI, light_uri] if light_uri else [RENDER_URI])
-            }
-            with isolated_graph(handler.env, graph, Path(tmp)) as target:
-                if params.get("cache") is True:
-                    identity = (iid, gid, rev, values, light_uri, lighting, size)
-                    try:
-                        key = procedural_key(
-                            Path(tmp) / "probe.sbs",
-                            handler.env.get_default_resources_dir() / "packages",
-                            resources,
-                            links,
-                            identity,
-                        )
-                    except SDK_ERRORS:
-                        key = None
-                    if key is not None:
-                        strategy = "procedural_dependencies"
-                    else:
-                        key = cache_key(handler, target, links, *identity)
-                        if key is not None:
-                            strategy = "input_pixels"
-                if key in _CACHE and paths.keys() <= _CACHE[key].keys():
-                    for name, path in paths.items():
-                        path.write_bytes(_CACHE[key][name])
-                    _CACHE.move_to_end(key)
-                    hit = True
-                else:
-                    evaluate(
-                        handler,
-                        target,
-                        links,
-                        values,
-                        light_uri,
-                        lighting,
-                        size,
-                        paths,
-                        resources,
-                    )
-        for path in paths.values():
-            _restrict_file_permissions(path)
-        if key and not hit:
-            remember(key, paths)
-    except SDK_ERRORS as exc:
-        for path in paths.values():
-            shutil.rmtree(path.parent, ignore_errors=True)
-        raise BridgeRPCError(
-            ErrorCode.PREVIEW_UNAVAILABLE,
-            "PREVIEW_UNAVAILABLE",
-            f"Isolated PBR render failed: {exc}",
-        ) from exc
-    return {
-        "instance_id": iid,
-        "graph_id": gid,
-        "revision": rev,
-        "channels": sorted(links),
-        "environment": mode,
-        "settings": values,
-        "diffuse_samples": 1 << values["diffuse_quality"],
-        "controls": controls,
-        "light_settings": lighting,
-        "cache_validation": strategy,
-        "cache": "hit" if hit else "miss" if key else "bypass",
-        **(
-            {
-                "pass_paths": {
-                    k: f"{v.parent.name}/preview.png" for k, v in paths.items()
-                }
-            }
-            if "passes" in params
-            else {"relative_path": f"{directory.name}/preview.png"}
-        ),
-        "evaluation_mode": "isolated_pbr_render",
-        "mesh": params.get("mesh", "plane"),
-        "original_size": [size, size],
-    }
+    from .material_batch import render_one
+
+    return render_one(handler, params)

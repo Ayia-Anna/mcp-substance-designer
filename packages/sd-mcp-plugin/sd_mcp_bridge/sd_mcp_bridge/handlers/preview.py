@@ -35,6 +35,11 @@ class PreviewHandlers:
 
         return render(self, params)
 
+    def render_material_batch(self, params: dict[str, Any]) -> dict[str, Any]:
+        from .material_batch import render_batch
+
+        return render_batch(self, params)
+
     def export_node_texture(self, params: dict[str, Any]) -> dict[str, Any]:
         graph_id = params.get("graph_id")
         node_id = params.get("node_id")

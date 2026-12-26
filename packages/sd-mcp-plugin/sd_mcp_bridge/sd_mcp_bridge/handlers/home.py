@@ -12,7 +12,14 @@ def home_screen(main, widgets, check_only=False):
         "关闭主页",
         "关闭欢迎屏幕",
         "关闭欢迎页",
+        "ホーム画面を閉じる",
     }
+    # Use the loaded Designer translation catalog. Never match a generic Close button.
+    translate = getattr(widgets.QApplication, "translate", None)
+    if translate is not None:
+        localized = translate("AlgHomeScreen", "Close home screen")
+        if localized:
+            labels.add(localized.replace("&", "").strip().casefold())
 
     # Designer 15.1.3 puts Alg::HomeScreen and the editor in sibling pages
     # of a top-level QStackedWidget, outside getMainWindow().findChildren().

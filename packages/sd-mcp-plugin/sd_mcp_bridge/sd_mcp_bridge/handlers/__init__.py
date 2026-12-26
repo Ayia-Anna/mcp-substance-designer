@@ -102,6 +102,7 @@ def build_handler_registry(
         "preview.export_node_texture": preview.export_node_texture,
         "preview.export_node_npy": preview.export_node_npy,
         "preview.render_material": preview.render_material,
+        "preview.render_material_batch": preview.render_material_batch,
         "preview.view_state": phase3.view_state,
         "preview.read_framebuffer": phase3.read_framebuffer,
         "preview.capture_viewport": phase3.capture_viewport,

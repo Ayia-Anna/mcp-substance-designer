@@ -143,6 +143,11 @@ async def test_lookdev_pages(tmp_path, monkeypatch):
 
     try:
         plan = await run()
+        assert "diagnostic.metal" not in plan["knowledge"]["ids"]
+        intended = await run(expected_effects=["metallic"])
+        assert intended["knowledge"]["reasons"]["diagnostic.metal"] == "zero_signal"
+        quick = await run(profile="quick", expected_effects=["metallic"])
+        assert quick["knowledge"]["reasons"]["diagnostic.metal"] == "unmeasured"
         assert (
             not renders
             and "metallic" in plan["skipped"]
@@ -260,5 +265,10 @@ def test_home_button_scope():
     assert home_screen(main, widgets) == dict(status="closed", clicked=True)
     assert home_screen(main, widgets)["status"] == "not_detected"
     assert clicked == ["Close home screen"]
+    widgets.QApplication.translate = lambda context, text: "Startseite schließen" if context=="AlgHomeScreen" else text
+    for label in ("关闭主屏幕","ホーム画面を閉じる","Startseite schließen"):
+        buttons.append(button(label))
+        assert home_screen(main,widgets) == dict(status="closed",clicked=True)
+        assert clicked[-1] == label
     widgets.QApplication.activeModalWidget = lambda: object()
     assert home_screen(main, widgets)["status"] == "modal_blocked"

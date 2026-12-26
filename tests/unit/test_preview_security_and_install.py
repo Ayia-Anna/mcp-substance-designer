@@ -69,6 +69,7 @@ def test_client_example_configs_are_valid() -> None:
     assert set(srv["enabled_tools"]) == {
         "sd_list_instances", "sd_get_status", "sd_get_operation_status", "sd_get_selection",
         "sd_list_packages", "sd_get_graph_summary", "sd_list_recipes", "sd_get_recipe",
+        "sd_search_knowledge", "sd_get_material_guide", "sd_plan_material",
     }
 
     agy_cfg = json.loads(
@@ -78,4 +79,4 @@ def test_client_example_configs_are_valid() -> None:
     )
     agy_srv = agy_cfg["mcpServers"]["substance_designer"]
     assert agy_srv["enabledTools"] == srv["enabled_tools"]
-    assert agy_srv["timeoutSeconds"] == 60
+    assert agy_srv["timeoutSeconds"] == srv["tool_timeout_sec"] == 360

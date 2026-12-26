@@ -240,7 +240,7 @@ def _default_props_for_def(def_id: str) -> tuple[str, list[FakeProperty]]:
         return "Output", [
             *common_inputs,
             FakeProperty("inputNodeOutput", FakePropertyCategory.Input, "texture", connectable=True),
-            FakeProperty("unique_filter_output", FakePropertyCategory.Output, "texture", connectable=True),
+            FakeProperty("output", FakePropertyCategory.Output, "texture", connectable=True),
             FakeProperty("identifier", FakePropertyCategory.Annotation, "string", default="output"),
             FakeProperty("label", FakePropertyCategory.Annotation, "string", default="Output"),
             FakeProperty("group", FakePropertyCategory.Annotation, "string", default=""),
@@ -261,17 +261,18 @@ def _default_props_for_def(def_id: str) -> tuple[str, list[FakeProperty]]:
             FakeProperty("destination", FakePropertyCategory.Input, "texture", connectable=True),
             FakeProperty("opacity", FakePropertyCategory.Input, "texture", connectable=True),
             FakeProperty("blendingmode", FakePropertyCategory.Input, "int", default=0),
-            FakeProperty("opacity_value", FakePropertyCategory.Input, "float", default=1.0),
+            FakeProperty("opacitymult", FakePropertyCategory.Input, "float", default=1.0),
             FakeProperty("unique_filter_output", FakePropertyCategory.Output, "texture", connectable=True),
         ]
     if def_id == "sbs::compositing::levels":
         return "Levels", [
             *common_inputs,
             FakeProperty("input1", FakePropertyCategory.Input, "texture", connectable=True),
-            FakeProperty("levelinlow", FakePropertyCategory.Input, "float", default=0.0),
-            FakeProperty("levelinhigh", FakePropertyCategory.Input, "float", default=1.0),
-            FakeProperty("leveloutlow", FakePropertyCategory.Input, "float", default=0.0),
-            FakeProperty("levelouthigh", FakePropertyCategory.Input, "float", default=1.0),
+            FakeProperty("levelinlow", FakePropertyCategory.Input, "float4", default=[0.0]*4),
+            FakeProperty("levelinmid", FakePropertyCategory.Input, "float4", default=[0.5]*4),
+            FakeProperty("levelinhigh", FakePropertyCategory.Input, "float4", default=[1.0]*4),
+            FakeProperty("leveloutlow", FakePropertyCategory.Input, "float4", default=[0.0]*4),
+            FakeProperty("levelouthigh", FakePropertyCategory.Input, "float4", default=[1.0]*4),
             FakeProperty("unique_filter_output", FakePropertyCategory.Output, "texture", connectable=True),
         ]
     if def_id == "sbs::compositing::normal":
