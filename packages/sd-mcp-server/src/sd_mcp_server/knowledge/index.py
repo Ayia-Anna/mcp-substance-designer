@@ -97,9 +97,10 @@ def _validate_assembly(row: dict, recipes: dict) -> None:
             not re.fullmatch("[a-z][a-z0-9_]*", name)
             or name in signals
             or operation.keys()
-            - {"name", "source", "warp", "blur", "multiply", "range"}
+            - {"name", "source", "warp", "blur", "multiply", "range", "add"}
             or operation["source"] not in available
             or ("multiply" in operation and operation["multiply"] not in available)
+            or ("add" in operation and operation["add"] not in available)
             or ("blur" in operation and not _number(operation["blur"], 0, 128))
             or (
                 "warp" in operation

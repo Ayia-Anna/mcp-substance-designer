@@ -88,8 +88,12 @@ def _package(recipes, packages, target):
             if spec["type"].startswith("sbs::"):
                 pin_id = next(ids)
                 sources[spec["ref"] + ".unique_filter_output"] = node_id, pin_id
-                color = spec["type"].endswith("::blend") and any(
-                    edge["to"] == spec["ref"] + ".destination" and edge["from"] in color_sources
+                # An intensity mask does not determine the warped image's channel type.
+                image_pin = {"blend": "destination", "directionalwarp": "input1"}.get(
+                    spec["type"].split("::")[-1]
+                )
+                color = image_pin is not None and any(
+                    edge["to"] == f"{spec['ref']}.{image_pin}" and edge["from"] in color_sources
                     for edge in dsl["connections"]
                 )
                 _atomic(node, pins, pin_id, spec, color)

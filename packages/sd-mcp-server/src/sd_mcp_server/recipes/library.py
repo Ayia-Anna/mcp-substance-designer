@@ -126,11 +126,16 @@ def _controls(item):
     for control in item["tunable_parameters"]:
         ref, key = control["node_ref"], control["param"]
         default = nodes[ref]["params"][key]
+        linked = control.get("linked_refs", [])
+        for peer in linked:
+            if nodes[peer]["type"] != nodes[ref]["type"] or nodes[peer]["params"][key] != default:
+                raise ValueError(f"Unsynchronized recipe control: {ref}.{key} -> {peer}")
         result[f"{ref}.{key}"] = {
             "default": default,
             "type": {bool: "boolean", int: "integer"}.get(type(default), "number"),
             "range": list(control["suggested_range"]),
             "role": control["role"],
+            **({"linked_refs": list(linked)} if linked else {}),
         }
     return result
 
@@ -238,6 +243,8 @@ def apply_overrides(item, overrides):
         elif control["type"] == "number":
             value = float(value)
         nodes[ref]["params"][key] = value
+        for peer in control.get("linked_refs", ()):
+            nodes[peer]["params"][key] = deepcopy(value)
     return item
 
 

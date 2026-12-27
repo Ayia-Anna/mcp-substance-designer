@@ -31,6 +31,9 @@ class CatalogHook(BuildHookInterface):
         assets = knowledge / "bekko"
         checks = runpy.run_path(str(knowledge / "vector_data.py"))
         checks["validate_release"](assets, catalogs)
+        previews = package / "recipes"
+        checks = runpy.run_path(str(previews / "thumbnail_data.py"))
+        checks["validate_thumbnails"](previews / "thumbnails", catalogs)
         # Keep the license inventory in the notices alongside the corresponding files.
         notices = (assets / "NOTICE.md").read_text(encoding="utf-8")
         licenses = set(re.findall(r"\(licenses/(LICENSE-[\w.-]+)\)", notices))

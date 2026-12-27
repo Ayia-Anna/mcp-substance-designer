@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -25,11 +26,11 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SERVER_SRC = REPO_ROOT / "packages/sd-mcp-server/src/sd_mcp_server"
+THUMBNAIL_CHECKS = SERVER_SRC / "recipes/thumbnail_data.py"
 CATALOGS = REPO_ROOT / "knowledge/material-recipes"
 SERVER_MEMBER = re.compile(
     r"sd_mcp_server/(?:\w+/)*\w+\.py"
     r"|sd_mcp_server/guides/[\w-]+\.md"
-    r"|sd_mcp_server/recipes/thumbnails/(?:index\.json|[\w-]+\.png)"
 )
 WHEEL_METADATA = re.compile(
     r"sd_mcp_server-[\w.+-]+\.dist-info/(?:METADATA|RECORD|WHEEL|entry_points\.txt|licenses/LICENSE)"
@@ -109,6 +110,9 @@ def _verify_server_wheel(wheel: Path) -> None:
         "sd_mcp_server/recipes/recipes.json": CATALOGS / "recipes.json",
         "sd_mcp_server/recipes/materials.json": CATALOGS / "materials.json",
     }
+    checks = runpy.run_path(str(THUMBNAIL_CHECKS))
+    for path in checks["validate_thumbnails"](SERVER_SRC / "recipes/thumbnails", CATALOGS):
+        expected[path.relative_to(SERVER_SRC.parent).as_posix()] = path
     for path in SERVER_SRC.rglob("*"):
         name = path.relative_to(SERVER_SRC.parent).as_posix()
         if path.is_file() and (

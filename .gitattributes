@@ -5,3 +5,7 @@ packages/sd-mcp-server/src/sd_mcp_server/knowledge/bekko/win-x64/* binary
 packages/sd-mcp-server/src/sd_mcp_server/knowledge/bekko/index.json text eol=lf
 packages/sd-mcp-server/src/sd_mcp_server/knowledge/bekko/NOTICE.md text eol=lf
 packages/sd-mcp-server/src/sd_mcp_server/knowledge/bekko/licenses/* -text
+
+# Keep documentation renders in the repository and out of source archives.
+knowledge/material-recipes/*.png export-ignore
+knowledge/pbr-workflows/lookdev-study/*.png export-ignore

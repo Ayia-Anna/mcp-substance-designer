@@ -6,9 +6,24 @@ import pytest
 from sd_mcp_server.knowledge.index import Index
 from sd_mcp_server.knowledge import hints
 from sd_mcp_server.knowledge.plan import plan_material, reachable
-from sd_mcp_server.recipes.library import recipe_detail
+from sd_mcp_server.recipes.library import prepare_recipe, recipe_detail
 
 from scripts.check_knowledge import source
+
+
+def test_finish_controls_move_both_generators_but_only_tint_varies():
+    placement = {"x_amount": 8, "y_amount": 9, "position_offset": 0.32}
+    controls = {f"slab.{key}": value for key, value in placement.items()}
+    controls["slab.luminance_random"] = 0.35
+    native = prepare_recipe("pooled_finish", controls)["batch_dsl"]
+    plan = plan_material("material.painted_tile", overrides={"body": controls})
+    for graph, prefix in ((native, ""), (plan["build_args"], "r1_")):
+        params = {n["ref"]: n.get("params", {}) for n in graph["nodes"]}
+        tint, face = params[prefix + "slab"], params[prefix + "silhouette"]
+        for name, value in placement.items():
+            assert tint[name] == face[name] == value
+        assert tint["luminance_random"] == 0.35
+        assert face["luminance_random"] == 0
 
 
 def test_template_uses_ao_only_when_requested():
@@ -95,6 +110,61 @@ def test_feature_color(base, port):
     assert outputs[port] in sources and outputs["height"] not in sources
 
 
+@pytest.mark.parametrize(
+    "base,face,identity",
+    [
+        ("brick_wall_height", "brick_face", "brick_id"),
+        ("stone_wall_blocks_height", "unit_mask", "block_id"),
+        ("cobblestone_paving_height", "unit_mask", "id_mask"),
+    ],
+)
+def test_masonry_uses_coverage_for_the_joint_and_identity_for_tint(base, face, identity):
+    from sd_mcp_server.recipes.compose import compose_recipes
+
+    plan = plan_material("assembly.surface", base=base)
+    pins = recipe_detail(base, "summary")["outputs"]
+    for channel in ("basecolor", "roughness"):
+        assert pins[face] in reachable(plan["build_args"], plan["outputs"][channel])
+    assert pins[identity] != pins[face]
+    assert pins[identity] in reachable(plan["build_args"], plan["outputs"]["basecolor"])
+    split = compose_recipes([base, "island_splits"])
+    for channel in ("fracture", "remaining", "parent_value", "piece_value"):
+        deps = reachable(split["batch_dsl"], split["outputs"]["r2." + channel])
+        assert split["outputs"]["r1.unit_mask"] in deps
+        if channel != "parent_value":
+            assert split["outputs"]["r2.parent_value"] not in deps
+    assert not any(n["ref"] == "r2_unit_seed" for n in split["batch_dsl"]["nodes"])
+
+
+@pytest.mark.parametrize("key", ["material.brick", "material.moss_brick"])
+def test_assembled_normal_uses_final_height_without_an_idle_preview(key):
+    plan = plan_material(key, normal_y="opengl")
+    dsl = plan["build_args"]
+    normals = [n for n in dsl["nodes"] if n["type"] == "sbs::compositing::normal"]
+    ref = plan["outputs"]["normal"].split(".")[0]
+    normal, = [n for n in normals if n["ref"] == ref]
+    for node in normals:
+        if node["ref"] != ref:
+            assert node["ref"] + ".unique_filter_output" in reachable(dsl, plan["outputs"]["height"])
+    assert normal["params"]["inversedy"] is True
+    assert plan["outputs"]["normal"] == normal["ref"] + ".unique_filter_output"
+    assert {"from": plan["outputs"]["height"], "to": normal["ref"] + ".input1"} in dsl["connections"]
+    assert "normal" in recipe_detail("brick_wall_height", "summary")["outputs"]
+
+
+def test_interior_marking_and_deposits_follow_bound_masks():
+    from sd_mcp_server.recipes.compose import compose_recipes
+
+    part = compose_recipes(["vent_diamond_grille", "pressed_borders", "interrupted_trim"])
+    pins = part["outputs"]
+    for channel in ("marking", "coverage", "fresh_cut"):
+        deps = reachable(part["batch_dsl"], pins["r3." + channel])
+        assert {pins["r1.opacity"], pins["r2.mask"]} <= deps
+    run = compose_recipes(["seated_caps", "source_trails"])
+    pins = run["outputs"]
+    assert pins["r1.mask"] in reachable(run["batch_dsl"], pins["r2.deposit"])
+
+
 def test_preset_control_precedence_and_alternate_substrate():
     key = "material.painted_tile"
     before = plan_material(key)
@@ -148,6 +218,38 @@ def test_coating_boundaries_follow_all_active_channels():
             assert mask.startswith("clip_")
             for channel in channels:
                 assert mask in reachable(plan["build_args"], plan["outputs"][channel])
+
+
+@pytest.mark.parametrize("name,mask,coat", [("burnt_wood", "fire", 2), ("chipped_enamel", "bubble", 1)])
+def test_surface_boundary_only_clips_opacity(name, mask, coat):
+    plan = plan_material("material." + name)
+    edges = {e["to"]: e["from"] for e in plan["build_args"]["connections"]}
+    assert edges[f"coat_{coat}_height.opacity"] == plan["masks"][mask]
+    assert edges[f"coat_{coat}_height.source"] == edges[f"clip_{mask}.destination"]
+
+
+def test_brush_relief_moves_with_color_and_ink():
+    data, _ = source()
+    layer = next(e for e in data["entries"] if e["id"] == "assembly.wash")
+    for base in layer["bases"]:
+        plan = plan_material(layer["id"], base=base)
+        dsl = plan["build_args"]
+        params = {n["ref"]: n["params"] for n in dsl["nodes"]}
+        edges = {e["to"]: e["from"] for e in dsl["connections"]}
+        relief = edges["coat_0_height.source"].split(".")[0]
+        assert edges[relief + ".input1"] == "r2_" + recipe_detail("broken_wash")["outputs"]["height"]
+        for brush in ("warp_wash", "warp_strokes"):
+            assert params[relief] == params[brush]
+            assert edges[relief + ".inputintensity"] == edges[brush + ".inputintensity"]
+
+
+def test_support_reference_must_exist_before_crown():
+    data, recipes = source()
+    layer = next(e for e in data["entries"] if e["id"] == "assembly.studded")
+    crown = next(op for op in layer["signals"] if op["name"] == "crown")
+    crown["add"] = "crown"
+    with pytest.raises(ValueError, match="mask source"):
+        Index(data, recipes)
 
 
 def test_declarative_new_layer_and_validation():

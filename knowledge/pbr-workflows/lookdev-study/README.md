@@ -1,5 +1,7 @@
 # 通用材质 LookDev 检查研究与 SD MCP 实施建议
 
+源码压缩包省略了本文的对照图。可在 [GitHub 上查看图文版](https://github.com/Ayia-Anna/mcp-substance-designer/blob/main/knowledge/pbr-workflows/lookdev-study/README.md)。
+
 范围为单个材质、可平铺材质、资产专用贴图及多层材质。基线为仓库桥接插件 0.4.2、Designer 15.1.3 的内置 PBR Render 和随附 CLI。其他软件依据各自官方资料比较，本次未启动它们。文中的页名、状态名、接口和阈值属于设计建议，现有能力另列。
 
 ## 结论与取舍

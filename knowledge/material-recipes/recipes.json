@@ -213,36 +213,39 @@
     },
     {
       "id": "brick_wall_height",
-      "revision": 2,
-      "links": ["technique.normal", "technique.erosion", "technique.relief", "technique.cells"],
+      "revision": 4,
+      "links": ["technique.cells", "technique.erosion", "technique.normal", "technique.palette", "technique.registration", "technique.relief"],
       "aliases": ["红砖墙", "砖石", "砖块"],
       "title": "Weathered Brick Wall Height & Normal",
       "category": "masonry",
       "difficulty": "starter",
       "tags": ["brick", "masonry", "wall", "height", "slope_blur", "bevel"],
       "uses_library_nodes": true,
-      "description": "Procedural brick masonry height chain using Tile Generator, Clouds 2 weathering, Slope Blur edge chipping, and Bevel height/normal outputs.",
+      "description": "Sample intact units for consistent tint. Use the worn face for coverage and preserve the surface range when deriving the normal from final height.",
       "tunable_parameters": [
         {"node_ref": "brick_tiles", "param": "x_amount", "role": "Brick columns", "suggested_range": [2, 12]},
         {"node_ref": "brick_tiles", "param": "y_amount", "role": "Brick rows", "suggested_range": [4, 24]},
         {"node_ref": "chip_slope", "param": "Intensity", "role": "Edge chipping erosion", "suggested_range": [0.05, 0.45]},
-        {"node_ref": "brick_bevel", "param": "distance", "role": "Mortar recess width", "suggested_range": [0.01, 0.08]}
+        {"node_ref": "brick_bevel", "param": "distance", "role": "Bevel extent at the joint, also affects the recess floor. Adjust the unit footprint for gap width.", "suggested_range": [0.01, 0.08]}
       ],
-      "outputs": {"height": "brick_height_levels.unique_filter_output", "normal": "brick_bevel.normal", "brick_face": "brick_tiles.output", "brick_id": "brick_random.output"},
+      "outputs": {
+        "height": "brick_height_levels.unique_filter_output",
+        "normal": "relief_normal.unique_filter_output",
+        "brick_face": "worn_face.unique_filter_output",
+        "brick_id": "brick_random.output",
+        "unit_mask": "brick_tiles.output"
+      },
       "recommended_wiring": {
         "height_out": "brick_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput",
-        "brick_face_out": "brick_tiles.output -> brick coverage over mortar",
+        "brick_face_out": "worn_face.unique_filter_output -> visible brick coverage after chipping, white over mortar",
         "brick_id_out": "brick_random.output -> per-brick color variation",
-        "normal_out": "brick_bevel.normal -> existing:<normal_output>.inputNodeOutput"
+        "normal_out": "relief_normal.unique_filter_output -> normal output from final height, DirectX by default",
+        "unit_mask_out": "brick_tiles.output -> white closed units on black joints, linear 0..1, before edge wear"
       },
       "batch_dsl": {
         "undo_label": "Recipe: Brick Wall Height",
         "auto_layout": true,
-        "frame": {
-          "title": "Brick Wall Height",
-          "color": [0.52, 0.25, 0.20, 0.35],
-          "description": "Macro brick tiling + clouds surface micro-detail + slope blur edge chipping + bevel."
-        },
+        "frame": {"title": "Brick Wall Height", "color": [0.52, 0.25, 0.2, 0.35], "description": "Sample intact units for consistent tint. Use the worn face for coverage and preserve the surface range when deriving the normal from final height."},
         "nodes": [
           {
             "ref": "brick_tiles",
@@ -255,9 +258,19 @@
             "params": {}
           },
           {
+            "ref": "identity_field",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 11}
+          },
+          {
+            "ref": "identity_range",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.24, "levelinhigh": 0.76, "leveloutlow": 0.04, "levelouthigh": 0.96}
+          },
+          {
             "ref": "brick_random",
-            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_random_grayscale",
-            "params": {}
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_grayscale",
+            "params": {"filtering_mode": 0}
           },
           {
             "ref": "weather_clouds",
@@ -275,14 +288,29 @@
             "params": {"distance": 0.03, "smoothing": 0.25}
           },
           {
+            "ref": "joint_depth",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacitymult": 0.83}
+          },
+          {
             "ref": "surface_blend",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacitymult": 0.18}
+            "params": {"blendingmode": 0, "opacitymult": 0.085}
           },
           {
             "ref": "brick_height_levels",
             "type": "sbs::compositing::levels",
-            "params": {"levelinlow": 0.05, "levelinhigh": 0.95, "leveloutlow": 0.05, "levelouthigh": 0.95}
+            "params": {"levelinlow": 0.0, "levelinhigh": 1.0, "leveloutlow": 0.05, "levelouthigh": 0.95}
+          },
+          {
+            "ref": "worn_face",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.37, "levelinhigh": 0.63, "leveloutlow": 0.0, "levelouthigh": 1.0}
+          },
+          {
+            "ref": "relief_normal",
+            "type": "sbs::compositing::normal",
+            "params": {"intensity": 1.5, "inversedy": false}
           }
         ],
         "connections": [
@@ -292,15 +320,21 @@
           {"from": "weather_clouds.output", "to": "chip_slope.Effect"},
           {"from": "chip_slope.Slope_Blur", "to": "brick_bevel.input"},
           {"from": "weather_clouds.output", "to": "surface_blend.source"},
-          {"from": "brick_bevel.height", "to": "surface_blend.destination"},
-          {"from": "surface_blend.unique_filter_output", "to": "brick_height_levels.input1"}
+          {"from": "surface_blend.unique_filter_output", "to": "brick_height_levels.input1"},
+          {"from": "identity_field.output", "to": "identity_range.input1"},
+          {"from": "identity_range.unique_filter_output", "to": "brick_random.grayscale_input"},
+          {"from": "chip_slope.Slope_Blur", "to": "worn_face.input1"},
+          {"from": "brick_bevel.height", "to": "joint_depth.destination"},
+          {"from": "chip_slope.Slope_Blur", "to": "joint_depth.source"},
+          {"from": "joint_depth.unique_filter_output", "to": "surface_blend.destination"},
+          {"from": "brick_height_levels.unique_filter_output", "to": "relief_normal.input1"}
         ]
       }
     },
     {
       "id": "cobblestone_paving_height",
-      "revision": 3,
-      "links": ["technique.bands", "technique.cells", "technique.relief", "technique.warp"],
+      "revision": 5,
+      "links": ["technique.bands", "technique.cells", "technique.palette", "technique.registration", "technique.relief", "technique.warp"],
       "aliases": ["鹅卵石", "石板路", "铺地"],
       "title": "Cobblestone Paving with Flood Fill Slopes",
       "category": "masonry",
@@ -311,11 +345,19 @@
       "tunable_parameters": [
         {"node_ref": "cobble_cells", "param": "scale", "role": "Stone count / density", "suggested_range": [4, 16]},
         {"node_ref": "cobble_edges", "param": "edge_width", "role": "Grout gap width", "suggested_range": [1.0, 4.0]},
-        {"node_ref": "cobble_edges", "param": "edge_roundness", "role": "Corner rounding", "suggested_range": [1.0, 5.0]},
+        {"node_ref": "cobble_edges", "param": "edge_roundness", "role": "Corner rounding in Edge Detect units. Adjacent settings can produce the same mask.", "suggested_range": [1.0, 5.0]},
         {"node_ref": "cobble_bevel", "param": "distance", "role": "Stone dome bevel", "suggested_range": [0.02, 0.1]}
       ],
-      "outputs": {"height": "cobble_height_levels.unique_filter_output", "id_mask": "cobble_rand_gray.output"},
-      "recommended_wiring": {"height_out": "cobble_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput", "id_mask_out": "cobble_rand_gray.output -> BaseColor per-stone value/hue variation"},
+      "outputs": {
+        "height": "cobble_height_levels.unique_filter_output",
+        "id_mask": "cobble_rand_gray.output",
+        "unit_mask": "cobble_edges.output"
+      },
+      "recommended_wiring": {
+        "height_out": "cobble_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput",
+        "id_mask_out": "cobble_rand_gray.output -> BaseColor per-stone value/hue variation",
+        "unit_mask_out": "cobble_edges.output -> white closed units on black joints, linear 0..1"
+      },
       "batch_dsl": {
         "undo_label": "Recipe: Cobblestone Paving Height",
         "auto_layout": true,
@@ -357,14 +399,24 @@
             "params": {}
           },
           {
+            "ref": "identity_field",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 11}
+          },
+          {
+            "ref": "identity_range",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.24, "levelinhigh": 0.76, "leveloutlow": 0.04, "levelouthigh": 0.96}
+          },
+          {
             "ref": "cobble_rand_gray",
-            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_random_grayscale",
-            "params": {}
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_grayscale",
+            "params": {"filtering_mode": 0}
           },
           {
             "ref": "cobble_tilt",
             "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_gradient_2",
-            "params": {"angle_variation": 1.0}
+            "params": {"angle_image_input_multiplier": 0.92, "angle": 0.06}
           },
           {
             "ref": "cobble_bevel",
@@ -413,40 +465,44 @@
           {"from": "cobble_rand_gray.output", "to": "cobble_height_var.source"},
           {"from": "cobble_height_var.unique_filter_output", "to": "cobble_detail_blend.destination"},
           {"from": "cobble_grit.output", "to": "cobble_detail_blend.source"},
-          {"from": "cobble_detail_blend.unique_filter_output", "to": "cobble_height_levels.input1"}
+          {"from": "cobble_detail_blend.unique_filter_output", "to": "cobble_height_levels.input1"},
+          {"from": "identity_field.output", "to": "identity_range.input1"},
+          {"from": "identity_range.unique_filter_output", "to": "cobble_rand_gray.grayscale_input"},
+          {"from": "identity_range.unique_filter_output", "to": "cobble_tilt.angle_input"}
         ]
       }
     },
     {
       "id": "stone_wall_blocks_height",
-      "revision": 2,
-      "links": ["technique.erosion", "technique.cells"],
+      "revision": 5,
+      "links": ["technique.cells", "technique.erosion", "technique.palette", "technique.registration"],
       "aliases": ["石墙", "砌块", "砖石"],
       "title": "Ashlar Cut Stone Wall Blocks",
       "category": "masonry",
       "difficulty": "intermediate",
       "tags": ["stone", "wall", "blocks", "ashlar", "masonry", "flood_fill", "height"],
       "uses_library_nodes": true,
-      "description": "Irregular rectangular cut-stone wall blocks built with Tile Random 2 native Flood Fill output, per-block height & face tilt variation, and Slope Blur stone chipping.",
+      "description": "Vary the tilt and depth on the original stone regions. Use the worn silhouette for joint coverage and check for disconnected chips before sampling it again.",
       "tunable_parameters": [
         {"node_ref": "stone_blocks", "param": "amount_x", "role": "Horizontal block divisions", "suggested_range": [3, 10]},
-        {"node_ref": "stone_blocks", "param": "amount_y", "role": "Vertical stone courses", "suggested_range": [5, 16]},
+        {"node_ref": "stone_blocks", "param": "amount_y", "role": "Requested course count. Tile Random 2 can produce identical partitions at adjacent counts.", "suggested_range": [5, 16]},
         {"node_ref": "stone_blocks", "param": "interstice_thickness", "role": "Mortar joint thickness", "suggested_range": [0.02, 0.15]},
         {"node_ref": "stone_erosion", "param": "Intensity", "role": "Edge weathering intensity", "suggested_range": [0.08, 0.45]}
       ],
-      "outputs": {"height": "stone_height_levels.unique_filter_output", "block_id": "stone_rand_gray.output"},
+      "outputs": {
+        "height": "stone_height_levels.unique_filter_output",
+        "block_id": "stone_rand_gray.output",
+        "unit_mask": "stone_face.unique_filter_output"
+      },
       "recommended_wiring": {
         "height_out": "stone_height_levels.unique_filter_output -> existing:<height_output>.inputNodeOutput",
-        "block_id_out": "stone_rand_gray.output -> per-block albedo color variation"
+        "block_id_out": "stone_rand_gray.output -> per-block albedo color variation",
+        "unit_mask_out": "stone_face.unique_filter_output -> linear 0..1 coverage after erosion. Separate remnants may form new islands."
       },
       "batch_dsl": {
         "undo_label": "Recipe: Stone Wall Blocks Height",
         "auto_layout": true,
-        "frame": {
-          "title": "Ashlar Stone Wall Blocks",
-          "color": [0.42, 0.40, 0.36, 0.35],
-          "description": "Tile Random 2 native flood fill -> per-block tilt/depth + Slope Blur chiseled rock relief."
-        },
+        "frame": {"title": "Ashlar Stone Wall Blocks", "color": [0.42, 0.4, 0.36, 0.35], "description": "Vary the tilt and depth on the original stone regions. Use the worn silhouette for joint coverage and check for disconnected chips before sampling it again."},
         "nodes": [
           {
             "ref": "stone_blocks",
@@ -454,14 +510,24 @@
             "params": {"amount_x": 5, "amount_y": 8, "interstice_thickness": 0.06}
           },
           {
+            "ref": "identity_field",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 13}
+          },
+          {
+            "ref": "identity_range",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.24, "levelinhigh": 0.76, "leveloutlow": 0.04, "levelouthigh": 0.96}
+          },
+          {
             "ref": "stone_rand_gray",
-            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_random_grayscale",
-            "params": {}
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_grayscale",
+            "params": {"filtering_mode": 0}
           },
           {
             "ref": "stone_tilt",
             "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_gradient_2",
-            "params": {"angle_variation": 0.85}
+            "params": {"angle_image_input_multiplier": 0.92, "angle": 0.06}
           },
           {
             "ref": "stone_clouds",
@@ -487,6 +553,11 @@
             "ref": "stone_height_levels",
             "type": "sbs::compositing::levels",
             "params": {"levelinlow": 0.05, "levelinhigh": 0.95, "leveloutlow": 0.05, "levelouthigh": 0.95}
+          },
+          {
+            "ref": "stone_face",
+            "type": "sbs::compositing::levels",
+            "params": {"levelinlow": 0.17, "levelinhigh": 0.42, "leveloutlow": 0.0, "levelouthigh": 1.0}
           }
         ],
         "connections": [
@@ -498,7 +569,11 @@
           {"from": "stone_erosion.Slope_Blur", "to": "stone_tilt_mix.destination"},
           {"from": "stone_rand_gray.output", "to": "stone_rand_mix.source"},
           {"from": "stone_tilt_mix.unique_filter_output", "to": "stone_rand_mix.destination"},
-          {"from": "stone_rand_mix.unique_filter_output", "to": "stone_height_levels.input1"}
+          {"from": "stone_rand_mix.unique_filter_output", "to": "stone_height_levels.input1"},
+          {"from": "identity_field.output", "to": "identity_range.input1"},
+          {"from": "identity_range.unique_filter_output", "to": "stone_rand_gray.grayscale_input"},
+          {"from": "identity_range.unique_filter_output", "to": "stone_tilt.angle_input"},
+          {"from": "stone_erosion.Slope_Blur", "to": "stone_face.input1"}
         ]
       }
     },
@@ -1015,7 +1090,7 @@
     },
     {
       "id": "fabric_weave_height",
-      "revision": 4,
+      "revision": 5,
       "links": ["technique.fibers", "technique.registration", "technique.warp"],
       "aliases": ["编织", "织物", "布料"],
       "title": "Woven Textile Fabric Height",
@@ -1027,7 +1102,7 @@
       "tunable_parameters": [
         {"node_ref": "weave_gen", "param": "tile_x", "role": "Warp thread count", "suggested_range": [8, 48]},
         {"node_ref": "weave_gen", "param": "tile_y", "role": "Weft thread count", "suggested_range": [8, 48]},
-        {"node_ref": "weave_gen", "param": "gap", "role": "Gap between threads (scalar sets both axes)", "suggested_range": [0.05, 0.35]},
+        {"node_ref": "weave_gen", "param": "gap", "role": "Gap between threads. A scalar sets both axes. Inspect actual spacing at the target resolution.", "suggested_range": [0.05, 0.35]},
         {"node_ref": "warped_weave", "param": "intensity", "role": "Organic cloth tension distortion", "suggested_range": [0.02, 0.2]}
       ],
       "outputs": {"height": "fabric_height_levels.unique_filter_output", "warp_mask": "weave_gen.Mask_1", "weft_mask": "weave_gen.Mask_2"},
@@ -2003,7 +2078,7 @@
     },
     {
       "id": "atlas_contour_lines",
-      "revision": 1,
+      "revision": 2,
       "links": ["technique.bands", "technique.palette"],
       "title": "Ink Contour Map",
       "aliases": ["风格化", "等高线", "地图", "描边", "版画"],
@@ -2015,7 +2090,7 @@
       "tunable_parameters": [
         {"node_ref": "atlas_hills", "param": "scale", "role": "Hill frequency", "suggested_range": [2, 8]},
         {"node_ref": "atlas_tiers", "param": "steps", "role": "Elevation intervals", "suggested_range": [4, 24]},
-        {"node_ref": "atlas_ink", "param": "edge_width", "role": "Stroke width", "suggested_range": [1, 3]}
+        {"node_ref": "atlas_ink", "param": "edge_width", "role": "Contour stroke width in Edge Detect units. Check at the target resolution as nearby values can coincide.", "suggested_range": [1, 3]}
       ],
       "inputs": {"height": {"pin": "atlas_tiers.input", "replace": "atlas_hills"}},
       "outputs": {"ink": "atlas_ink.output", "palette": "atlas_tiers.output"},
@@ -2193,7 +2268,7 @@
     },
     {
       "id": "glass_leaded_mosaic",
-      "revision": 1,
+      "revision": 2,
       "links": ["technique.cells", "technique.bands", "technique.palette"],
       "title": "Stained Glass Panes",
       "aliases": ["风格化", "彩绘玻璃", "教堂", "马赛克", "镶嵌"],
@@ -2205,7 +2280,7 @@
       "tunable_parameters": [
         {"node_ref": "glass_cells", "param": "scale", "role": "Pane count", "suggested_range": [4, 20]},
         {"node_ref": "glass_panes", "param": "edge_width", "role": "Lead width", "suggested_range": [1, 4]},
-        {"node_ref": "glass_panes", "param": "edge_roundness", "role": "Corner rounding", "suggested_range": [0, 5]}
+        {"node_ref": "glass_panes", "param": "edge_roundness", "role": "Pane corner rounding. Check the lead mask because nearby settings may coincide.", "suggested_range": [0, 5]}
       ],
       "outputs": {"palette": "glass_colors.output", "metallic": "glass_lead.Invert_Grayscale"},
       "recommended_wiring": {"palette_out": "glass_colors.output -> pane color lookup", "metallic_out": "glass_lead.Invert_Grayscale -> opaque lead outlines"},
@@ -2265,10 +2340,10 @@
     },
     {
       "id": "lava_emissive_fissures",
-      "revision": 2,
+      "revision": 3,
       "links": ["technique.bands", "technique.cells", "technique.light", "technique.warp"],
       "title": "Molten Fissures",
-      "aliases": ["熔岩", "岩浆", "裂缝", "发光", "风格化"],
+      "aliases": ["熔岩", "岩浆", "发光", "风格化", "熔岩裂缝", "岩浆裂缝", "发光裂缝"],
       "category": "effects",
       "difficulty": "intermediate",
       "tags": ["stylized", "lava", "emission", "cracks", "fantasy"],
@@ -2625,10 +2700,10 @@
     },
     {
       "id": "rain_runoff_mask",
-      "revision": 2,
+      "revision": 3,
       "links": ["technique.mask", "technique.warp", "technique.wet"],
       "title": "Rain Runoff Trails",
-      "aliases": ["雨痕", "水渍", "流挂", "潮湿", "玻璃"],
+      "aliases": ["雨痕", "水渍", "流挂", "潮湿", "玻璃", "雨水", "雨水流痕"],
       "category": "effects",
       "difficulty": "starter",
       "tags": ["rain", "leaks", "wet", "grunge", "dripping", "glass"],
@@ -2786,7 +2861,7 @@
     },
     {
       "id": "hull_access_panels",
-      "revision": 3,
+      "revision": 4,
       "links": ["technique.cells", "technique.hierarchy", "technique.palette", "technique.relief"],
       "title": "Sci-fi Access Panels",
       "aliases": ["科幻", "舰体", "装甲板", "分件", "硬表面"],
@@ -2797,7 +2872,7 @@
       "description": "Irregular rectangular hatches have a separate recessed gasket and per-panel value. Use low amplitude for hull paint variation. Reserve room above the panel for raised coatings and below the gasket for recessed details.",
       "tunable_parameters": [
         {"node_ref": "hull_plates", "param": "amount_x", "role": "Columns", "suggested_range": [3, 12]},
-        {"node_ref": "hull_plates", "param": "amount_y", "role": "Rows", "suggested_range": [4, 16]},
+        {"node_ref": "hull_plates", "param": "amount_y", "role": "Requested row count. Check actual partitions as adjacent counts can coincide.", "suggested_range": [4, 16]},
         {"node_ref": "hull_plates", "param": "interstice_thickness", "role": "Gasket width", "suggested_range": [0.02, 0.16]}
       ],
       "outputs": {"height": "hull_relief.unique_filter_output", "seam": "hull_gasket.Invert_Grayscale", "palette": "hull_id.output", "panel_face": "hull_plates.output"},
@@ -2942,7 +3017,7 @@
     },
     {
       "id": "moss_patch_clusters",
-      "revision": 3,
+      "revision": 4,
       "links": ["technique.cells", "technique.erosion", "technique.grain", "technique.mask", "technique.reserve", "technique.warp"],
       "title": "Moss Colony Islands",
       "aliases": ["苔藓", "青苔", "植被", "生长"],
@@ -2950,7 +3025,7 @@
       "difficulty": "intermediate",
       "tags": ["moss", "organic", "growth", "forest", "mask"],
       "uses_library_nodes": true,
-      "description": "Break the edges of broad humid patches with smaller pores. Multiply coverage by a cavity mask to settle moss in joints.",
+      "description": "Break up broad growth with finer pores. A connected cavity input multiplies mask. Height supplies relief values for blending through that final coverage.",
       "tunable_parameters": [
         {"node_ref": "moss_islands", "param": "scale", "role": "Colony spacing", "suggested_range": [2, 12]},
         {"node_ref": "moss_fray", "param": "Intensity", "role": "Edge breakup", "suggested_range": [0.1, 4.0]},
@@ -2960,11 +3035,11 @@
         "dirt_mask": {"multiply": "mask"}
       },
       "outputs": {"mask": "moss_cover.Output", "height": "moss_pores.output"},
-      "recommended_wiring": {"mask_out": "moss_cover.Output -> moss coverage", "height_out": "moss_pores.output -> fine relief inside moss only"},
+      "recommended_wiring": {"mask_out": "moss_cover.Output -> moss coverage", "height_out": "moss_pores.output -> local relief field, also sampled outside the colony. Apply through mask."},
       "batch_dsl": {
         "undo_label": "Recipe: Moss Colony Islands",
         "auto_layout": true,
-        "frame": {"title": "Moss Colony Islands", "color": [0.23, 0.42, 0.17, 0.35], "description": "Break the edges of broad humid patches with smaller pores. Multiply coverage by a cavity mask to settle moss in joints."},
+        "frame": {"title": "Moss Colony Islands", "color": [0.23, 0.42, 0.17, 0.35], "description": "Break up broad growth with finer pores. A connected cavity input multiplies mask. Height supplies relief values for blending through that final coverage."},
         "nodes": [
           {
             "ref": "moss_islands",
@@ -3398,7 +3473,7 @@
     },
     {
       "id": "stitch_turns",
-      "revision": 2,
+      "revision": 3,
       "links": ["technique.cells", "technique.coating", "technique.fibers", "technique.mask", "technique.stitch", "technique.warp"],
       "title": "Directional Thread Fill",
       "aliases": ["缎面绣", "绣线方向", "刺绣", "针脚"],
@@ -3406,14 +3481,14 @@
       "difficulty": "intermediate",
       "tags": ["embroidery", "stitching", "satin", "thread", "direction"],
       "uses_library_nodes": true,
-      "description": "Clustered satin stitches share one placement mask. Two grain directions bend along the raised stitches, with a separate highlight driver for the thread finish.",
+      "description": "Stitches have a directional grain field and a placement mask. Height includes coverage for a standalone relief. Use profile with the mask when replacing a substrate.",
       "tunable_parameters": [
         {"node_ref": "petals", "param": "x_amount", "role": "Motifs per row", "suggested_range": [2, 24]},
         {"node_ref": "petals", "param": "y_amount", "role": "Motif rows", "suggested_range": [2, 24]},
         {"node_ref": "anisotropic_noise_v2_1", "param": "Y_Amount", "role": "Thread density across horizontal strands", "suggested_range": [45, 200]}
       ],
-      "outputs": {"height": "mix_9.unique_filter_output", "mask": "range_3.unique_filter_output", "grain": "bend_7.unique_filter_output"},
-      "recommended_wiring": {"height_out": "mix_9.unique_filter_output -> height (linear grayscale, 0..1)", "mask_out": "range_3.unique_filter_output -> mask (linear grayscale, 0..1)", "grain_out": "bend_7.unique_filter_output -> grain (linear grayscale, 0..1)"},
+      "outputs": {"height": "mix_9.unique_filter_output", "mask": "range_3.unique_filter_output", "grain": "bend_7.unique_filter_output", "profile": "mix_126.unique_filter_output"},
+      "recommended_wiring": {"height_out": "mix_9.unique_filter_output -> profile times coverage, linear 0..1", "mask_out": "range_3.unique_filter_output -> mask (linear grayscale, 0..1)", "grain_out": "bend_7.unique_filter_output -> grain (linear grayscale, 0..1)", "profile_out": "mix_126.unique_filter_output -> unmasked thread profile, linear 0..1. Mix through mask once."},
       "batch_dsl": {
         "nodes": [
           {
@@ -3599,7 +3674,7 @@
         ],
         "auto_layout": true,
         "undo_label": "Recipe: Directional Thread Fill",
-        "frame": {"title": "Directional Thread Fill", "color": [0.19, 0.39, 0.35, 0.4], "description": "Clustered satin stitches share one placement mask. Two grain directions bend along the raised stitches, with a separate highlight driver for the thread finish."}
+        "frame": {"title": "Directional Thread Fill", "color": [0.19, 0.39, 0.35, 0.4], "description": "Stitches have a directional grain field and a placement mask. Height includes coverage for a standalone relief. Use profile with the mask when replacing a substrate."}
       }
     },
     {
@@ -4429,7 +4504,7 @@
     },
     {
       "id": "scattered_chips",
-      "revision": 2,
+      "revision": 3,
       "links": ["technique.bands", "technique.cells", "technique.mask", "technique.obstacle", "technique.registration", "technique.warp"],
       "title": "Scattered Chips",
       "aliases": ["碎石", "碎粒", "块状颗粒"],
@@ -4437,14 +4512,14 @@
       "difficulty": "intermediate",
       "tags": ["aggregate", "loose", "chips", "gravel", "shards"],
       "uses_library_nodes": true,
-      "description": "Positive relief for isolated chunks. Mask is occupancy. The wider zone can deflect nearby surface detail without projecting the chunk color.",
+      "description": "Mask measures the occupied area. Zone includes every occupied pixel and a soft neighborhood for local contact or deflection. Transfer the chip color with mask only.",
       "tunable_parameters": [
-        {"node_ref": "outcrops", "param": "random_mask", "role": "Fraction omitted", "suggested_range": [0.0, 0.78]},
+        {"node_ref": "outcrops", "param": "random_mask", "role": "Omission probability for the primary scatter. Small secondary chips are independent.", "suggested_range": [0.0, 0.78]},
         {"node_ref": "outcrops", "param": "scale_random", "role": "Relative radius spread", "suggested_range": [0.1, 0.78]},
         {"node_ref": "bend_2", "param": "intensity", "role": "Contour deflection", "suggested_range": [1.0, 26.0]}
       ],
-      "outputs": {"height": "mix_7.unique_filter_output", "mask": "range_8.unique_filter_output", "zone": "range_10.unique_filter_output"},
-      "recommended_wiring": {"height_out": "mix_7.unique_filter_output -> height (linear grayscale, 0..1)", "mask_out": "range_8.unique_filter_output -> mask (linear grayscale, 0..1)", "zone_out": "range_10.unique_filter_output -> zone (linear grayscale, 0..1)"},
+      "outputs": {"height": "mix_7.unique_filter_output", "mask": "range_8.unique_filter_output", "zone": "support.unique_filter_output"},
+      "recommended_wiring": {"height_out": "mix_7.unique_filter_output -> height (linear grayscale, 0..1)", "mask_out": "range_8.unique_filter_output -> mask (linear grayscale, 0..1)", "zone_out": "support.unique_filter_output -> occupied area plus a soft contact margin, linear 0..1"},
       "batch_dsl": {
         "nodes": [
           {
@@ -4536,6 +4611,11 @@
             "ref": "range_10",
             "type": "sbs::compositing::levels",
             "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.048, "levelinhigh": 0.58}
+          },
+          {
+            "ref": "support",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 5, "opacitymult": 1.0}
           }
         ],
         "connections": [
@@ -4556,11 +4636,13 @@
           {"from": "clouds_2_62.output", "to": "mix_7.source"},
           {"from": "mix_7.unique_filter_output", "to": "range_8.input1"},
           {"from": "range_8.unique_filter_output", "to": "blur_63.input1"},
-          {"from": "blur_63.unique_filter_output", "to": "range_10.input1"}
+          {"from": "blur_63.unique_filter_output", "to": "range_10.input1"},
+          {"from": "range_8.unique_filter_output", "to": "support.destination"},
+          {"from": "range_10.unique_filter_output", "to": "support.source"}
         ],
         "auto_layout": true,
         "undo_label": "Recipe: Scattered Chips",
-        "frame": {"title": "Scattered Chips", "color": [0.19, 0.39, 0.35, 0.4], "description": "Positive relief for isolated chunks. Mask is occupancy. The wider zone can deflect nearby surface detail without projecting the chunk color."}
+        "frame": {"title": "Scattered Chips", "color": [0.19, 0.39, 0.35, 0.4], "description": "Mask measures the occupied area. Zone includes every occupied pixel and a soft neighborhood for local contact or deflection. Transfer the chip color with mask only."}
       }
     },
     {
@@ -4796,7 +4878,7 @@
     },
     {
       "id": "pooled_finish",
-      "revision": 2,
+      "revision": 3,
       "links": ["technique.cells", "technique.glaze", "technique.rough"],
       "title": "Pooled Finish",
       "aliases": ["釉面", "釉层", "烧制砖", "抛光面"],
@@ -4804,12 +4886,12 @@
       "difficulty": "intermediate",
       "tags": ["glazed", "ceramic", "tiles", "pool", "glaze", "fired"],
       "uses_library_nodes": true,
-      "description": "Use a common slab field for the kiln tint, tile face and pooled finish. Separate the face threshold from the tint spread so pale and dark tiles share a clean grout boundary.",
+      "description": "The geometry and tint generators share placement controls. Only the tint field varies in luminance. Use the white silhouette for the tile face and check the center-to-edge gloss transition.",
       "tunable_parameters": [
-        {"node_ref": "slab", "param": "x_amount", "role": "Columns", "suggested_range": [3, 18]},
-        {"node_ref": "slab", "param": "y_amount", "role": "Rows", "suggested_range": [3, 18]},
+        {"node_ref": "slab", "param": "x_amount", "role": "Columns", "suggested_range": [3, 18], "linked_refs": ["silhouette"]},
+        {"node_ref": "slab", "param": "y_amount", "role": "Rows", "suggested_range": [3, 18], "linked_refs": ["silhouette"]},
         {"node_ref": "mix_10", "param": "opacitymult", "role": "Surface disturbance in linear roughness", "suggested_range": [0.0, 0.19]},
-        {"node_ref": "slab", "param": "position_offset", "role": "Bond offset of adjacent courses", "suggested_range": [0.0, 1.0]},
+        {"node_ref": "slab", "param": "position_offset", "role": "Bond offset of adjacent courses", "suggested_range": [0.0, 1.0], "linked_refs": ["silhouette"]},
         {"node_ref": "slab", "param": "luminance_random", "role": "Tile tint spread", "suggested_range": [0.0, 0.35]}
       ],
       "outputs": {"height": "mix_7.unique_filter_output", "tile_mask": "range_1.unique_filter_output", "center": "mix_4.unique_filter_output", "roughness": "mix_10.unique_filter_output", "tile_id": "slab.output"},
@@ -4820,6 +4902,11 @@
             "ref": "slab",
             "type": "library://builtin/pattern_tile_generator.sbs#tile_generator",
             "params": {"x_amount": 6, "y_amount": 7, "pattern": 9, "size_mode": 1, "pattern_size": [0.94, 0.93], "blending_mode": 2, "pattern_specific": [0.07, 0.0], "position_offset": 0.5, "luminance_random": 0.29}
+          },
+          {
+            "ref": "silhouette",
+            "type": "library://builtin/pattern_tile_generator.sbs#tile_generator",
+            "params": {"x_amount": 6, "y_amount": 7, "pattern": 9, "size_mode": 1, "pattern_size": [0.94, 0.93], "blending_mode": 2, "pattern_specific": [0.07, 0.0], "position_offset": 0.5, "luminance_random": 0.0}
           },
           {
             "ref": "range_1",
@@ -4873,7 +4960,7 @@
           }
         ],
         "connections": [
-          {"from": "slab.output", "to": "range_1.input1"},
+          {"from": "silhouette.output", "to": "range_1.input1"},
           {"from": "range_1.unique_filter_output", "to": "blur_2.input1"},
           {"from": "blur_2.unique_filter_output", "to": "range_3.input1"},
           {"from": "range_3.unique_filter_output", "to": "mix_4.destination"},
@@ -4888,7 +4975,7 @@
         ],
         "auto_layout": true,
         "undo_label": "Recipe: Pooled Finish",
-        "frame": {"title": "Pooled Finish", "color": [0.19, 0.39, 0.35, 0.4], "description": "Use a common slab field for the kiln tint, tile face and pooled finish. Separate the face threshold from the tint spread so pale and dark tiles share a clean grout boundary."}
+        "frame": {"title": "Pooled Finish", "color": [0.19, 0.39, 0.35, 0.4], "description": "The geometry and tint generators share placement controls. Only the tint field varies in luminance. Use the white silhouette for the tile face and check the center-to-edge gloss transition."}
       }
     },
     {
@@ -5155,7 +5242,7 @@
     },
     {
       "id": "grain_deflection",
-      "revision": 2,
+      "revision": 3,
       "links": ["technique.cells", "technique.fibers", "technique.obstacle", "technique.warp"],
       "title": "Grain Deflection",
       "aliases": ["木结", "树结", "木眼", "木材绕纹"],
@@ -5165,7 +5252,7 @@
       "uses_library_nodes": true,
       "description": "Bend a multi-scale fiber field to opposite sides of sparse, elongated obstacles. The signed local offset dies away outside each knot. Separate the dark core and shallow depression from the wider grain.",
       "tunable_parameters": [
-        {"node_ref": "eyes", "param": "random_mask", "role": "Fraction of knots omitted", "suggested_range": [0.05, 0.86]},
+        {"node_ref": "eyes", "param": "random_mask", "role": "Omission probability per knot site. With few sites, nearby values may give the same selection.", "suggested_range": [0.05, 0.86]},
         {"node_ref": "bend_4", "param": "intensity", "role": "Local deviation in warp units", "suggested_range": [0.0, 45.0]},
         {"node_ref": "fiber_bands", "param": "Y_Amount", "role": "Density across the primary fibers", "suggested_range": [8, 64]},
         {"node_ref": "eyes", "param": "x_amount", "role": "Obstruction sites along the grain", "suggested_range": [2, 5]}
@@ -6309,7 +6396,7 @@
     },
     {
       "id": "broken_contour",
-      "revision": 2,
+      "revision": 4,
       "links": ["technique.bands", "technique.cells", "technique.decal", "technique.mask", "technique.relief", "technique.warp"],
       "title": "Fractured Contour Decal",
       "aliases": ["局部裂口", "裂纹贴花", "地裂", "环状破损", "裂缝遮罩"],
@@ -6317,11 +6404,11 @@
       "difficulty": "intermediate",
       "tags": ["crack", "fissure", "decal", "chipped", "rim", "opacity"],
       "uses_library_nodes": true,
-      "description": "Use a bounded contour to gate a broken edge. Height is neutral at 0.5 outside the stamp. White opacity applies the stamp. Use core for the recess and rim for lifted edges. Fade the branches unevenly before deriving the lifted edge.",
+      "description": "Keep the core and the raised rim inside the same envelope. Their sum gives the soft opacity. Height returns to 0.5 outside the stamp. Use one visibility weight per channel.",
       "tunable_parameters": [
         {"node_ref": "bend_1", "param": "intensity", "role": "Contour drift, warp intensity", "suggested_range": [0, 14]},
         {"node_ref": "islands", "param": "scale", "role": "Cell frequency", "suggested_range": [4, 20]},
-        {"node_ref": "edge_detect_5", "param": "edge_width", "role": "Branch width at reference size", "suggested_range": [1.0, 6.0]}
+        {"node_ref": "edge_detect_5", "param": "edge_width", "role": "Branch width at reference size. Confirm at the output resolution before increasing the width again.", "suggested_range": [1.0, 6.0]}
       ],
       "outputs": {"opacity": "mix_17.unique_filter_output", "height": "mix_20.unique_filter_output", "core": "mix_12.unique_filter_output", "rim": "mix_15.unique_filter_output"},
       "recommended_wiring": {"opacity_out": "mix_17.unique_filter_output -> opacity (linear grayscale, 0..1)", "height_out": "mix_20.unique_filter_output -> height (linear grayscale, 0..1)", "core_out": "mix_12.unique_filter_output -> core (linear grayscale, 0..1)", "rim_out": "mix_15.unique_filter_output -> rim (linear grayscale, 0..1)"},
@@ -6438,19 +6525,19 @@
             "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.032, "levelinhigh": 0.51}
           },
           {
+            "ref": "mix_16",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacitymult": 1.0}
+          },
+          {
             "ref": "mix_15",
             "type": "sbs::compositing::blend",
             "params": {"blendingmode": 2, "opacitymult": 1.0}
           },
           {
-            "ref": "mix_16",
-            "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 1, "opacitymult": 1.0}
-          },
-          {
             "ref": "mix_17",
             "type": "sbs::compositing::blend",
-            "params": {"blendingmode": 3, "opacitymult": 1.0}
+            "params": {"blendingmode": 1, "opacitymult": 1.0}
           },
           {
             "ref": "value_18",
@@ -6488,12 +6575,12 @@
           {"from": "mix_35.unique_filter_output", "to": "mix_12.source"},
           {"from": "mix_12.unique_filter_output", "to": "blur_13.input1"},
           {"from": "blur_13.unique_filter_output", "to": "range_14.input1"},
-          {"from": "range_14.unique_filter_output", "to": "mix_15.destination"},
+          {"from": "range_14.unique_filter_output", "to": "mix_16.destination"},
+          {"from": "mix_4.unique_filter_output", "to": "mix_16.source"},
+          {"from": "mix_16.unique_filter_output", "to": "mix_15.destination"},
           {"from": "mix_12.unique_filter_output", "to": "mix_15.source"},
-          {"from": "mix_12.unique_filter_output", "to": "mix_16.destination"},
-          {"from": "mix_15.unique_filter_output", "to": "mix_16.source"},
-          {"from": "mix_4.unique_filter_output", "to": "mix_17.destination"},
-          {"from": "mix_16.unique_filter_output", "to": "mix_17.source"},
+          {"from": "mix_12.unique_filter_output", "to": "mix_17.destination"},
+          {"from": "mix_15.unique_filter_output", "to": "mix_17.source"},
           {"from": "value_18.unique_filter_output", "to": "mix_19.destination"},
           {"from": "mix_12.unique_filter_output", "to": "mix_19.source"},
           {"from": "mix_19.unique_filter_output", "to": "mix_20.destination"},
@@ -6506,7 +6593,433 @@
         ],
         "auto_layout": true,
         "undo_label": "Recipe: Fractured Contour Decal",
-        "frame": {"title": "Fractured Contour Decal", "color": [0.19, 0.39, 0.35, 0.4], "description": "Use a bounded contour to gate a broken edge. Height is neutral at 0.5 outside the stamp. White opacity applies the stamp. Use core for the recess and rim for lifted edges. Fade the branches unevenly before deriving the lifted edge."}
+        "frame": {"title": "Fractured Contour Decal", "color": [0.19, 0.39, 0.35, 0.4], "description": "Keep the core and the raised rim inside the same envelope. Their sum gives the soft opacity. Height returns to 0.5 outside the stamp. Use one visibility weight per channel."}
+      }
+    },
+    {
+      "id": "island_splits",
+      "revision": 4,
+      "links": ["technique.bands", "technique.cells", "technique.erosion", "technique.mask", "technique.registration", "technique.warp"],
+      "title": "Selective Splits in Closed Regions",
+      "aliases": ["局部裂纹", "整块筛选", "分区裂纹", "断片分区", "裂缝"],
+      "category": "finishes",
+      "tags": ["fragment", "splits", "fracture", "islands", "mask"],
+      "difficulty": "intermediate",
+      "uses_library_nodes": true,
+      "description": "Provide closed white islands on a linear 0..1 unit_mask. Sample selection and tint separately. Use the split for partitioning, then limit any actual opening to the visible surface.",
+      "tunable_parameters": [
+        {"node_ref": "allocation", "param": "Position", "role": "Higher Position admits more units. The proportion depends on the sampled values.", "suggested_range": [0.18, 0.8]},
+        {"node_ref": "seeds", "param": "scale", "role": "Fracture network frequency per tile", "suggested_range": [4, 18]},
+        {"node_ref": "cut_width", "param": "edge_width", "role": "Candidate partition width in Edge Detect units. Set the visible opening separately. Nearby settings may coincide at the target resolution.", "suggested_range": [1.0, 2.6]}
+      ],
+      "inputs": {
+        "unit_mask": {"pin": "range_1.input1", "replace": "unit_seed"}
+      },
+      "outputs": {
+        "fracture": "mix_8.unique_filter_output",
+        "remaining": "mix_9.unique_filter_output",
+        "parent_value": "parent_value.output",
+        "piece_value": "piece_value.output"
+      },
+      "recommended_wiring": {
+        "fracture_out": "mix_8.unique_filter_output -> candidate cuts on the input islands. Clip to the worn face before applying damage.",
+        "remaining_out": "mix_9.unique_filter_output -> remaining coverage, add fracture to recover the original soft unit_mask",
+        "parent_value_out": "parent_value.output -> per-island tint variation sampled separately from cut selection",
+        "piece_value_out": "piece_value.output -> per-fragment variation after splitting, not coverage"
+      },
+      "batch_dsl": {
+        "auto_layout": true,
+        "undo_label": "Recipe: Selective Splits in Closed Regions",
+        "frame": {"title": "Selective Splits in Closed Regions", "description": "Provide closed white islands on a linear 0..1 unit_mask. Sample selection and tint separately. Use the split for partitioning, then limit any actual opening to the visible surface.", "color": [0.24, 0.38, 0.43, 0.4]},
+        "nodes": [
+          {
+            "ref": "unit_seed",
+            "type": "library://builtin/pattern_tile_generator.sbs#tile_generator",
+            "params": {"x_amount": 6, "y_amount": 6, "pattern": 3, "size_mode": 1, "pattern_size": [0.91, 0.91], "blending_mode": 2}
+          },
+          {
+            "ref": "range_1",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "closed_units",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.46, "levelinhigh": 0.54}
+          },
+          {
+            "ref": "parents",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill",
+            "params": {"profile": 100}
+          },
+          {
+            "ref": "identity",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 12}
+          },
+          {
+            "ref": "range_2",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.03, "levelouthigh": 0.97, "levelinlow": 0.2, "levelinhigh": 0.8}
+          },
+          {
+            "ref": "parent_value",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_grayscale",
+            "params": {"filtering_mode": 0}
+          },
+          {
+            "ref": "selection_noise",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 9}
+          },
+          {
+            "ref": "selection_range",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.03, "levelouthigh": 0.97, "levelinlow": 0.2, "levelinhigh": 0.8}
+          },
+          {
+            "ref": "selection_field",
+            "type": "sbs::compositing::transformation",
+            "params": {"matrix22": [0.0, 1.0, -1.0, 0.0]}
+          },
+          {
+            "ref": "selection_value",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_grayscale",
+            "params": {"filtering_mode": 0}
+          },
+          {
+            "ref": "allocation",
+            "type": "library://builtin/histogram_scan.sbs#histogram_scan",
+            "params": {"Position": 0.4, "Contrast": 0.992}
+          },
+          {
+            "ref": "mix_3",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacitymult": 1.0}
+          },
+          {
+            "ref": "seeds",
+            "type": "library://builtin/noise_cells_4_v2.sbs#cells_4",
+            "params": {"scale": 8, "disorder": 0.57}
+          },
+          {
+            "ref": "cut_width",
+            "type": "library://builtin/edge_detect.sbs#edge_detect",
+            "params": {"edge_width": 1.32, "edge_roundness": 1.0, "invert": true}
+          },
+          {
+            "ref": "perlin_noise_4",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 22}
+          },
+          {
+            "ref": "bend_5",
+            "type": "sbs::compositing::directionalwarp",
+            "params": {"intensity": 3.1, "warpangle": 0.32}
+          },
+          {
+            "ref": "bend_6",
+            "type": "sbs::compositing::directionalwarp",
+            "params": {"intensity": 103.0, "warpangle": 0.103}
+          },
+          {
+            "ref": "range_7",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.2, "levelinhigh": 0.56}
+          },
+          {
+            "ref": "mix_8",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacitymult": 1.0}
+          },
+          {
+            "ref": "mix_9",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 2, "opacitymult": 1.0}
+          },
+          {
+            "ref": "range_10",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.58, "levelinhigh": 0.64}
+          },
+          {
+            "ref": "pieces",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill",
+            "params": {"profile": 100}
+          },
+          {
+            "ref": "perlin_noise_11",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 18}
+          },
+          {
+            "ref": "piece_value",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_grayscale",
+            "params": {"filtering_mode": 0}
+          }
+        ],
+        "connections": [
+          {"from": "unit_seed.output", "to": "range_1.input1"},
+          {"from": "range_1.unique_filter_output", "to": "closed_units.input1"},
+          {"from": "closed_units.unique_filter_output", "to": "parents.mask"},
+          {"from": "identity.output", "to": "range_2.input1"},
+          {"from": "parents.output", "to": "parent_value.input"},
+          {"from": "range_2.unique_filter_output", "to": "parent_value.grayscale_input"},
+          {"from": "selection_noise.output", "to": "selection_range.input1"},
+          {"from": "selection_range.unique_filter_output", "to": "selection_field.input1"},
+          {"from": "selection_field.unique_filter_output", "to": "selection_value.grayscale_input"},
+          {"from": "parents.output", "to": "selection_value.input"},
+          {"from": "selection_value.output", "to": "allocation.Input_1"},
+          {"from": "allocation.Output", "to": "mix_3.destination"},
+          {"from": "range_1.unique_filter_output", "to": "mix_3.source"},
+          {"from": "seeds.output", "to": "cut_width.input"},
+          {"from": "cut_width.output", "to": "bend_5.input1"},
+          {"from": "perlin_noise_4.output", "to": "bend_5.inputintensity"},
+          {"from": "bend_5.unique_filter_output", "to": "bend_6.input1"},
+          {"from": "selection_value.output", "to": "bend_6.inputintensity"},
+          {"from": "bend_6.unique_filter_output", "to": "range_7.input1"},
+          {"from": "mix_3.unique_filter_output", "to": "mix_8.destination"},
+          {"from": "range_7.unique_filter_output", "to": "mix_8.source"},
+          {"from": "range_1.unique_filter_output", "to": "mix_9.destination"},
+          {"from": "mix_8.unique_filter_output", "to": "mix_9.source"},
+          {"from": "mix_9.unique_filter_output", "to": "range_10.input1"},
+          {"from": "range_10.unique_filter_output", "to": "pieces.mask"},
+          {"from": "pieces.output", "to": "piece_value.input"},
+          {"from": "perlin_noise_11.output", "to": "piece_value.grayscale_input"}
+        ]
+      }
+    },
+    {
+      "id": "interrupted_trim",
+      "revision": 2,
+      "links": ["technique.bands", "technique.cells", "technique.decal", "technique.mask", "technique.registration", "technique.section"],
+      "title": "Clipped Interior Marking",
+      "aliases": ["残缺描边", "印边断开", "断口留白", "裁切印花"],
+      "category": "finishes",
+      "tags": ["trim", "decal", "clipped", "stencil", "torn", "border"],
+      "difficulty": "intermediate",
+      "uses_library_nodes": true,
+      "description": "Feed the original linear opacity and a separate white-to-keep mask, both in 0..1. Trim the existing inside stroke with the surviving coverage and isolate fresh cuts.",
+      "tunable_parameters": [
+        {"node_ref": "retention", "param": "Position", "role": "Higher Position retains more of the mask. Intermediate values may yield partial coverage.", "suggested_range": [0.32, 0.75]},
+        {"node_ref": "stroke", "param": "edge_width", "role": "Stroke width on the original silhouette in Edge Detect units", "suggested_range": [1.0, 5.0]}
+      ],
+      "inputs": {
+        "opacity": {"pin": "range_1.input1", "replace": "outline_seed"},
+        "mask": {"pin": "retention.Input_1", "replace": "retention_seed"}
+      },
+      "outputs": {
+        "marking": "mix_3.unique_filter_output",
+        "coverage": "mix_2.unique_filter_output",
+        "fresh_cut": "mix_7.unique_filter_output"
+      },
+      "recommended_wiring": {
+        "marking_out": "mix_3.unique_filter_output -> paint retained only on the original inside edge",
+        "coverage_out": "mix_2.unique_filter_output -> surviving material for channel coverage",
+        "fresh_cut_out": "mix_7.unique_filter_output -> interior damage edge away from original paint"
+      },
+      "batch_dsl": {
+        "auto_layout": true,
+        "undo_label": "Recipe: Clipped Interior Marking",
+        "frame": {"title": "Clipped Interior Marking", "description": "Feed the original linear opacity and a separate white-to-keep mask, both in 0..1. Trim the existing inside stroke with the surviving coverage and isolate fresh cuts.", "color": [0.24, 0.38, 0.43, 0.4]},
+        "nodes": [
+          {
+            "ref": "outline_seed",
+            "type": "library://builtin/pattern_tile_generator.sbs#tile_generator",
+            "params": {"x_amount": 4, "y_amount": 4, "pattern": 9, "size_mode": 1, "pattern_size": [0.76, 0.83], "blending_mode": 2, "position_offset": 0.31, "pattern_specific": [0.19, 0.0]}
+          },
+          {
+            "ref": "range_1",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "stroke_shape",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.42, "levelinhigh": 0.58}
+          },
+          {
+            "ref": "retention_seed",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 8}
+          },
+          {
+            "ref": "retention",
+            "type": "library://builtin/histogram_scan.sbs#histogram_scan",
+            "params": {"Position": 0.56, "Contrast": 0.91}
+          },
+          {
+            "ref": "stroke",
+            "type": "library://builtin/edge_detect.sbs#edge_detect",
+            "params": {"edge_width": 2.4, "edge_roundness": 1.0, "invert": true}
+          },
+          {
+            "ref": "mix_2",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacitymult": 1.0}
+          },
+          {
+            "ref": "mix_3",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacitymult": 1.0}
+          },
+          {
+            "ref": "edge_detect_4",
+            "type": "library://builtin/edge_detect.sbs#edge_detect",
+            "params": {"edge_width": 1.6, "edge_roundness": 1.0, "invert": true}
+          },
+          {
+            "ref": "mix_5",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacitymult": 1.0}
+          },
+          {
+            "ref": "range_6",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 1.0, "levelouthigh": 0.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "mix_7",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacitymult": 1.0}
+          }
+        ],
+        "connections": [
+          {"from": "outline_seed.output", "to": "range_1.input1"},
+          {"from": "range_1.unique_filter_output", "to": "stroke_shape.input1"},
+          {"from": "retention_seed.output", "to": "retention.Input_1"},
+          {"from": "stroke_shape.unique_filter_output", "to": "stroke.input"},
+          {"from": "range_1.unique_filter_output", "to": "mix_2.destination"},
+          {"from": "retention.Output", "to": "mix_2.source"},
+          {"from": "stroke.output", "to": "mix_3.destination"},
+          {"from": "mix_2.unique_filter_output", "to": "mix_3.source"},
+          {"from": "retention.Output", "to": "edge_detect_4.input"},
+          {"from": "edge_detect_4.output", "to": "mix_5.destination"},
+          {"from": "mix_2.unique_filter_output", "to": "mix_5.source"},
+          {"from": "stroke.output", "to": "range_6.input1"},
+          {"from": "mix_5.unique_filter_output", "to": "mix_7.destination"},
+          {"from": "range_6.unique_filter_output", "to": "mix_7.source"}
+        ]
+      }
+    },
+    {
+      "id": "source_trails",
+      "revision": 4,
+      "links": ["technique.cells", "technique.fibers", "technique.mask", "technique.registration", "technique.warp", "technique.wet"],
+      "title": "Directional Surface Deposits",
+      "aliases": ["源头流痕", "局部流痕", "挂流", "垂挂水迹", "锈水", "拖尾", "渗水痕迹", "沿缝流挂"],
+      "category": "effects",
+      "tags": ["stain", "runoff", "drips", "directional", "streak"],
+      "difficulty": "intermediate",
+      "uses_library_nodes": true,
+      "description": "Supply a linear 0..1 emitter mask. Project downward, vary the falloff and exclude the original emitter after distortion. Use the result for deposits only.",
+      "tunable_parameters": [
+        {"node_ref": "reach", "param": "height_scale", "role": "Projection height. If streak length stops changing, check the projection limit and spacing between emitters.", "suggested_range": [0.012, 0.094]},
+        {"node_ref": "streaks", "param": "X_Amount", "role": "Striation frequency across the direction of travel", "suggested_range": [31, 198]}
+      ],
+      "inputs": {
+        "mask": {"pin": "range_1.input1", "replace": "source_seed"}
+      },
+      "outputs": {
+        "deposit": "mix_11.unique_filter_output",
+        "emitter": "range_1.unique_filter_output"
+      },
+      "recommended_wiring": {
+        "deposit_out": "mix_11.unique_filter_output -> white deposited stain outside the source for tint or roughness",
+        "emitter_out": "range_1.unique_filter_output -> white source exclusion for downstream edits"
+      },
+      "batch_dsl": {
+        "auto_layout": true,
+        "undo_label": "Recipe: Directional Surface Deposits",
+        "frame": {"title": "Directional Surface Deposits", "description": "Supply a linear 0..1 emitter mask. Project downward, vary the falloff and exclude the original emitter after distortion. Use the result for deposits only.", "color": [0.24, 0.38, 0.43, 0.4]},
+        "nodes": [
+          {
+            "ref": "source_seed",
+            "type": "library://builtin/pattern_tile_generator.sbs#tile_generator",
+            "params": {"x_amount": 5, "y_amount": 4, "pattern": 3, "size_mode": 1, "pattern_size": [0.45, 0.32], "blending_mode": 2, "position_random": [0.45, 0.36], "random_mask": 0.29}
+          },
+          {
+            "ref": "range_1",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "reach",
+            "type": "library://builtin/rt_shadows_v2.sbs#rt_shadows",
+            "params": {"mode": 2, "samples": 16, "light_position": [0.5, 0.05], "height_scale": 0.02, "max_shadow_length": 0.142}
+          },
+          {
+            "ref": "range_2",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 1.0, "levelouthigh": 0.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "streaks",
+            "type": "library://builtin/noise_anisotropic_noise_v2.sbs#anisotropic_noise_v2",
+            "params": {"X_Amount": 117, "Y_Amount": 5}
+          },
+          {
+            "ref": "perlin_noise_3",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 15}
+          },
+          {
+            "ref": "mix_4",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacitymult": 0.51}
+          },
+          {
+            "ref": "range_5",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.14, "levelinhigh": 0.55}
+          },
+          {
+            "ref": "range_6",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.05, "levelouthigh": 1.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "mix_7",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacitymult": 1.0}
+          },
+          {
+            "ref": "perlin_noise_8",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 31}
+          },
+          {
+            "ref": "bend_9",
+            "type": "sbs::compositing::directionalwarp",
+            "params": {"intensity": 1.26, "warpangle": 0.97}
+          },
+          {
+            "ref": "range_10",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 1.0, "levelouthigh": 0.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "mix_11",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacitymult": 1.0}
+          }
+        ],
+        "connections": [
+          {"from": "source_seed.output", "to": "range_1.input1"},
+          {"from": "range_1.unique_filter_output", "to": "reach.input"},
+          {"from": "reach.output", "to": "range_2.input1"},
+          {"from": "streaks.output", "to": "mix_4.destination"},
+          {"from": "perlin_noise_3.output", "to": "mix_4.source"},
+          {"from": "mix_4.unique_filter_output", "to": "range_5.input1"},
+          {"from": "range_5.unique_filter_output", "to": "range_6.input1"},
+          {"from": "range_2.unique_filter_output", "to": "mix_7.destination"},
+          {"from": "range_6.unique_filter_output", "to": "mix_7.source"},
+          {"from": "mix_7.unique_filter_output", "to": "bend_9.input1"},
+          {"from": "perlin_noise_8.output", "to": "bend_9.inputintensity"},
+          {"from": "range_1.unique_filter_output", "to": "range_10.input1"},
+          {"from": "bend_9.unique_filter_output", "to": "mix_11.destination"},
+          {"from": "range_10.unique_filter_output", "to": "mix_11.source"}
+        ]
       }
     }
   ]

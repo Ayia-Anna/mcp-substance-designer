@@ -94,6 +94,7 @@ def test_surface_registration_and_variation(tmp_path):
         for role in roles:
             field = read(name, role)
             assert field.max() > 0.1 and field[joints].max() == 0, role
+    assert (read("ember", "fire") <= read("ember", "edge") + 0.004).all()
     for x, y in ((4, 7), (9, 5)):
         strip = read(f"panels{x}", "strip") > 0.5
         assert not (strip & (read(f"panels{x}", "gasket") > 0.5)).any()
@@ -102,6 +103,183 @@ def test_surface_registration_and_variation(tmp_path):
             for cell in np.array_split(row, x, axis=1):
                 occupied = cell.any(axis=0)
                 assert np.count_nonzero(np.diff(occupied)) == 4
+
+
+@pytest.mark.skipif(not os.getenv("SD_MCP_TEST_DESIGNER_DIR"), reason="Designer CLI fixture not configured")
+def test_native_coverage_and_independent_tint(tmp_path):
+    import numpy as np
+    from sd_mcp_server.knowledge.plan import plan_material
+    from sd_mcp_server.recipes.library import prepare_recipe
+
+    designer = Path(os.environ["SD_MCP_TEST_DESIGNER_DIR"])
+    graphs = [prepare_recipe(name, {}) for name in ("broken_contour", "scattered_chips", "stitch_turns")]
+    for i, amount in enumerate((0.0, 0.35)):
+        finish = prepare_recipe("pooled_finish", {
+            "slab.x_amount": 8, "slab.y_amount": 9, "slab.position_offset": 0.32,
+            "slab.luminance_random": amount,
+        })
+        graphs.append(dict(finish, id=f"finish{i}"))
+    plan = plan_material("assembly.thread_fill", base="fabric_weave_height")
+    cloth = next(
+        e["from"] for e in plan["build_args"]["connections"] if e["to"] == "coat_0_height.destination"
+    )
+    graphs.append(dict(id="sewn", batch_dsl=plan["build_args"], outputs={
+        "cloth": cloth, "height": plan["outputs"]["height"], "mask": plan["masks"]["pattern"],
+        "profile": "r2_" + graphs[2]["outputs"]["profile"],
+    }))
+    # A common grayscale displacement field must preserve RGB on the color branch.
+    plan = plan_material("material.painted_tile")
+    dsl = plan["build_args"]
+    for role in ("height", "basecolor"):
+        dsl["nodes"].append(dict(
+            ref=role + "_warp", type="sbs::compositing::directionalwarp",
+            params={"intensity": 7.0, "warpangle": 0.25},
+        ))
+        dsl["connections"].extend([
+            {"from": plan["outputs"][role], "to": role + "_warp.input1"},
+            {"from": plan["outputs"]["roughness"], "to": role + "_warp.inputintensity"},
+        ])
+    graphs.append(dict(
+        id="warp", batch_dsl=dsl, color_outputs=["basecolor"],
+        outputs={role: role + "_warp.unique_filter_output" for role in ("height", "basecolor")},
+    ))
+    supports = ("fabric_heavy_canvas_height", "leather_grain_height", "fabric_weave_height")
+    for body in supports:
+        plan = plan_material("assembly.studded", base=body)
+        graphs.append(dict(
+            id=body, batch_dsl=plan["build_args"],
+            outputs={"height": plan["outputs"]["height"], "head": plan["masks"]["head"],
+                     "support": plan["masks"]["support"], "rim": plan["masks"]["seat"],
+                     "body": "r1_" + prepare_recipe(body, {})["outputs"]["height"]},
+        ))
+    _package(graphs, designer / "resources/packages", tmp_path / "coverage.sbs")
+    sat = SATBackend(allowed_roots=[tmp_path], sat_dir=designer)
+    cooked = sat.cook_sbs_to_sbsar(sbs_path="coverage.sbs", output_dir=".")
+    sat.render_sbsar_variants(sbsar_path=cooked["output_sbsar"], output_dir=".", output_size_log2=8)
+
+    def field(name, role):
+        with Image.open(tmp_path / "default" / f"coverage_{name}_{role}.png") as im:
+            return np.asarray(im, dtype=float) / (65535 if im.mode.startswith("I") else 255)
+
+    for role in ("tile_mask", "center", "height", "roughness"):
+        np.testing.assert_array_equal(field("finish0", role), field("finish1", role))
+    assert np.abs(field("finish0", "tile_id") - field("finish1", "tile_id")).max() > 0.1
+    opacity, core, rim, relief = (field("broken_contour", k) for k in ("opacity", "core", "rim", "height"))
+    np.testing.assert_allclose(core + rim, opacity, atol=0.005)
+    assert np.abs(relief[opacity == 0] - 0.5).max() < 0.003
+    assert (field("scattered_chips", "mask") <= field("scattered_chips", "zone")).all()
+    profile, mask, height = (field("stitch_turns", k) for k in ("profile", "mask", "height"))
+    np.testing.assert_allclose(profile * mask, height, atol=0.005)
+    cloth, profile, mask, height = (field("sewn", k) for k in ("cloth", "profile", "mask", "height"))
+    assert ((mask > 0.12) & (mask < 0.55)).any()
+    np.testing.assert_allclose(cloth + (profile - cloth) * mask * 0.8, height, atol=0.01)
+    assert field("warp", "height").ndim == 2
+    rgb = field("warp", "basecolor")
+    assert rgb.ndim == 3 and np.ptp(rgb[:, :, :3], axis=2).mean() > 0.01
+    assert rgb[:, :, :3].std(axis=(0, 1)).min() > 0.01
+    for body in supports:
+        cap = field(body, "head") > 0.99
+        lift = field(body, "height") - field(body, "support")
+        assert cap.any() and 0.1 < lift[cap].min() < lift[cap].max() < 0.3
+        assert field(body, "height")[cap].max() < 0.99
+        seat = (field(body, "rim") > 0.5) & (field(body, "head") == 0)
+        assert seat.any() and (field(body, "height") - field(body, "body"))[seat].max() < 0
+
+
+@pytest.mark.skipif(not os.getenv("SD_MCP_TEST_DESIGNER_DIR"), reason="Designer CLI fixture not configured")
+def test_coverage_limits_and_partition_stability(tmp_path):
+    import numpy as np
+    from sd_mcp_server.recipes.compose import compose_recipes
+    from sd_mcp_server.recipes.library import prepare_recipe
+
+    designer = Path(os.environ["SD_MCP_TEST_DESIGNER_DIR"])
+    split = compose_recipes(["brick_wall_height", "island_splits"])
+    outputs = split["outputs"]
+    trim = compose_recipes(["vent_diamond_grille", "pressed_borders", "interrupted_trim"])
+    runoff = compose_recipes(["pressed_borders", "source_trails"])
+    longer = prepare_recipe("source_trails", {"reach.height_scale": 0.05})
+    longer["id"] = "longer"
+    graphs = [
+        dict(
+            id="selection",
+            batch_dsl=split["batch_dsl"],
+            outputs={
+                "unit": outputs["r1.unit_mask"],
+                "face": outputs["r1.brick_face"],
+                "height": outputs["r1.height"],
+                "parent": outputs["r2.parent_value"],
+                "cut": outputs["r2.fracture"],
+                "left": outputs["r2.remaining"],
+            },
+        ),
+        dict(
+            id="trim",
+            batch_dsl=trim["batch_dsl"],
+            outputs={
+                "original": trim["outputs"]["r1.opacity"],
+                **{k: trim["outputs"]["r3." + k] for k in ("coverage", "marking", "fresh_cut")},
+            },
+        ),
+        dict(
+            id="runoff",
+            batch_dsl=runoff["batch_dsl"],
+            outputs={
+                "original": runoff["outputs"]["r1.mask"],
+                "source": runoff["outputs"]["r2.emitter"],
+                "deposit": runoff["outputs"]["r2.deposit"],
+            },
+        ),
+        prepare_recipe("source_trails", {}),
+        longer,
+    ]
+    _package(graphs, designer / "resources/packages", tmp_path / "atlas.sbs")
+    sat = SATBackend(allowed_roots=[tmp_path], sat_dir=designer)
+    cooked = sat.cook_sbs_to_sbsar(sbs_path="atlas.sbs", output_dir=".")
+    values = []
+    for power in (9, 10):
+        target = tmp_path / str(power)
+        target.mkdir()
+        sat.render_sbsar_variants(
+            sbsar_path=cooked["output_sbsar"], output_dir=str(target), output_size_log2=power
+        )
+
+        def read(name):
+            with Image.open(target / "default" / f"atlas_{name}.png") as image:
+                return np.asarray(image, dtype=float) / (65535 if image.mode.startswith("I") else 255)
+
+        unit = read("selection_unit")
+        cut, left = read("selection_cut"), read("selection_left")
+        assert cut.max() > 0.5 and left.max() > 0.5
+        assert np.any((unit > 0.1) & (unit < 0.9))
+        assert np.max(cut[unit < 0.1]) < 0.01
+        # Soft pixels at the joint must retain their original coverage too.
+        assert np.max(np.abs(cut + left - unit)) < 0.005
+        parent = read("selection_parent")
+        values.append((unit, parent))
+        # Sampling a tint must not confine cuts to the brightest units.
+        assert np.any((cut > 0.5) & (parent < 0.5) & (unit > 0.99))
+        core = (unit > 0.99) & (read("selection_face") > 0.99)
+        low, high = np.percentile(read("selection_height")[core], [5, 95])
+        assert high - low > 0.01
+
+        original = read("trim_original")
+        coverage = read("trim_coverage")
+        assert np.any((original > 0.1) & (original < 0.9))
+        assert np.max(coverage - original) < 0.005
+        marking, fresh = read("trim_marking"), read("trim_fresh_cut")
+        assert min(marking.max(), fresh.max()) > 0.1
+        assert np.max(marking + fresh - coverage) < 0.005
+        source = read("runoff_original")
+        assert np.max(np.abs(read("runoff_source") - source)) < 0.005
+        trail = read("runoff_deposit")
+        assert trail.max() > 0.1 and np.max(trail + source) < 1.005
+        assert read("longer_deposit").mean() > read("source_trails_deposit").mean() + 0.001
+
+    (u, ids), (large_u, large_ids) = values
+    interior = (u > 0.99) & (large_u.reshape(512, 2, 512, 2).min((1, 3)) > 0.99)
+    down = large_ids.reshape(512, 2, 512, 2).mean((1, 3))
+    assert interior.mean() > 0.4
+    assert np.mean(np.abs(ids[interior] - down[interior])) < 0.05
 
 
 @pytest.mark.skipif(not os.getenv("SD_MCP_TEST_PACKAGES"), reason="Designer library not configured")
@@ -179,9 +357,19 @@ def test_normal_direction_in_native_designer(tmp_path):
                            outputs={"normal":recipe["outputs"]["r2.normal"]}, color_outputs=["normal"]))
     _package(graphs, designer / "resources/packages", tmp_path / "atlas.sbs")
     root = ET.parse(tmp_path / "atlas.sbs")
-    flags = [p.find("paramValue/constantValueBool").get("v") for p in root.findall(".//parameter")
-             if p.find("name").get("v")=="inversedy"]
-    assert flags == ["0","1"]
+    # A composed graph may offer several normals. Follow the exported pin.
+    flags = {}
+    for graph in root.findall("content/graph"):
+        nodes = {n.find("uid").get("v"): n for n in graph.findall("compNodes/compNode")}
+        bridge, = [n for n in nodes.values() if n.find("compImplementation/compOutputBridge") is not None]
+        source = bridge.find("connections/connection/connRef").get("v")
+        flag, = [
+            p.find("paramValue/constantValueBool").get("v")
+            for p in nodes[source].findall(".//parameter")
+            if p.find("name").get("v") == "inversedy"
+        ]
+        flags[graph.find("identifier").get("v")] = flag
+    assert flags == {"dx": "0", "gl": "1"}
     sat = SATBackend(allowed_roots=[tmp_path], sat_dir=designer)
     cooked = sat.cook_sbs_to_sbsar(sbs_path="atlas.sbs", output_dir=".")
     sat.render_sbsar_variants(sbsar_path=cooked["output_sbsar"], output_dir=".", output_size_log2=9)

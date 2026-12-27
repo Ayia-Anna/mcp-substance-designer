@@ -162,6 +162,10 @@ def test_all_recipe_controls_match_declared_nodes():
                     if name in overrides:
                         assert controls[name]["default"] == node["params"][key]
                         node["params"][key] = [overrides[name]] * 2 if name == "weave_gen.gap" else overrides[name]
+            for name, spec in controls.items():
+                for ref in spec.get("linked_refs", ()):
+                    peer = next(n for n in expected["batch_dsl"]["nodes"] if n["ref"] == ref)
+                    peer["params"][name.split(".", 1)[1]] = overrides[name]
             assert prepared == expected
             assert get_recipe(recipe["id"])["batch_dsl"] == recipe["batch_dsl"]
 

@@ -1,16 +1,30 @@
 """Release staging and validation using a small stand-in for the bundled runtime."""
 
+import hashlib
+import io
+import json
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
 
 import pytest
+from PIL import Image, PngImagePlugin
 
 from scripts import build_release as release
 
 WHEEL = "sd_mcp_server-0.0.1-py3-none-any.whl"
 BEKKO = "sd_mcp_server/knowledge/bekko/"
+THUMBS = "sd_mcp_server/recipes/thumbnails/"
+
+
+def _png(mode="L", size=(160, 160), metadata=False):
+    buffer = io.BytesIO()
+    info = PngImagePlugin.PngInfo()
+    if metadata:
+        info.add_text("comment", "not part of the image")
+    Image.new(mode, size).save(buffer, format="PNG", pnginfo=info)
+    return buffer.getvalue()
 
 
 @pytest.fixture
@@ -26,9 +40,24 @@ def wheel_files(tmp_path, monkeypatch):
         "sd_mcp_server/__init__.py": b"",
     }
     catalogs.mkdir()
-    for name in ("recipes.json", "materials.json"):
-        (catalogs / name).write_bytes(b"{}")
-        files["sd_mcp_server/recipes/" + name] = b"{}"
+    recipes = {"recipes": [{"id": "sample", "outputs": {"height": "h.value"}}]}
+    for name, contents in (("recipes.json", recipes), ("materials.json", {})):
+        data = json.dumps(contents).encode()
+        (catalogs / name).write_bytes(data)
+        files["sd_mcp_server/recipes/" + name] = data
+    png = _png()
+    manifest = {
+        "sample": {
+            "port": "height",
+            "sample_height": None,
+            "fingerprint": "0" * 64,
+            "sha256": hashlib.sha256(png).hexdigest(),
+        }
+    }
+    (tmp_path / THUMBS).mkdir(parents=True)
+    for name, data in (("index.json", json.dumps(manifest).encode()), ("sample.png", png)):
+        (tmp_path / THUMBS / name).write_bytes(data)
+        files[THUMBS + name] = data
     for name in (
         "model.gguf",
         "win-x64/llama-server.exe",
@@ -100,6 +129,8 @@ def test_release_checks_then_builds_and_isolates_assets(
         (BEKKO + "extra.gguf", b"wrong model"),
         ("sd_mcp_server/knowledge/embedding.json", b"settings"),
         ("sd_mcp_server/knowledge/vectors.sqlite3", b"cache"),
+        (THUMBS + "extra.png", _png()),
+        (THUMBS + "sample.png", None),
     ],
 )
 def test_rejects_missing_changed_or_private_data(
@@ -111,6 +142,40 @@ def test_rejects_missing_changed_or_private_data(
         wheel_files[name] = replacement
     _write_wheel(tmp_path, wheel_files)
     with pytest.raises(ValueError, match="Missing|Mismatched|Unexpected"):
+        release._verify_server_wheel(tmp_path / WHEEL)
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["extra", "missing", "stale", "wrong_port", "rgb", "size", "metadata", "trailing"],
+)
+def test_rejects_bad_previews_even_when_wheel_matches_source(tmp_path, wheel_files, case):
+    files = wheel_files
+    png = files[THUMBS + "sample.png"]
+    manifest = json.loads(files[THUMBS + "index.json"])
+    if case == "extra":
+        files[THUMBS + "extra.png"] = png
+    elif case == "missing":
+        manifest.clear()
+    elif case == "stale":
+        manifest["sample"]["sha256"] = "0" * 64
+    elif case == "wrong_port":
+        manifest["sample"]["port"] = "other"
+    else:
+        image = {
+            "rgb": _png(mode="RGB"),
+            "size": _png(size=(512, 512)),
+            "metadata": _png(metadata=True),
+            "trailing": png + b"extra",
+        }[case]
+        manifest["sample"]["sha256"] = hashlib.sha256(image).hexdigest()
+        files[THUMBS + "sample.png"] = image
+    files[THUMBS + "index.json"] = json.dumps(manifest).encode()
+    for name, data in files.items():
+        if name.startswith(THUMBS):
+            (tmp_path / name).write_bytes(data)
+    _write_wheel(tmp_path, files)
+    with pytest.raises(ValueError, match="(?i)thumbnail"):
         release._verify_server_wheel(tmp_path / WHEEL)
 
 

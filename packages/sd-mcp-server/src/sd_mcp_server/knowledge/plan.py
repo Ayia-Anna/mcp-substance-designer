@@ -122,16 +122,19 @@ class Surface:
             if "range" in op:
                 low, high, a, b = op["range"]
                 source = self.remap("ramp_" + name, source, a, b, low, high)
+            if "add" in op:
+                # Remap the local relief before adding its supporting surface.
+                source = self.blend("add_" + name, pins[op["add"]], source, mode=1)
             pins[name] = source
         return {op["name"]: pins[op["name"]] for op in operations}
 
     def cover(
-        self, outputs: dict, pins: dict, coats: list[dict], strength: float
+        self, outputs: dict, pins: dict, masks: dict, coats: list[dict], strength: float
     ) -> dict:
         requirements = defaultdict(list)
         for i, coat in enumerate(coats):
             name = coat["mask"]
-            mask = pins[name]
+            mask = masks[name]
             for key, value in coat.items():
                 if key == "mask":
                     continue
@@ -305,15 +308,15 @@ def plan_material(
     graph = Surface(dsl)
     outputs = graph.substrate(pins, kb.rows["technique.palette"], graph_color, defaults)
     masks = graph.signals(assembly["signals"], pins)
-    # Apply the boundary last, after warping and thresholding. Clip each final
-    # coat once, including local displacement, finish and emission.
+    # Clip opacity once. A height profile may reference the same raw signal
+    # as the coat mask, so overwriting pins would square the face coverage.
     face = assembly.get("face_masks", {}).get(body)
     if face:
         for name in dict.fromkeys(coat["mask"] for coat in assembly["coats"]):
-            masks[name] = pins[name] = graph.blend(
+            masks[name] = graph.blend(
                 "clip_" + name, masks[name], pins["body." + face], mode=3
             )
-    required = graph.cover(outputs, pins, assembly["coats"], strength)
+    required = graph.cover(outputs, pins, masks, assembly["coats"], strength)
     is_metal = bool(defaults["metallic"]) or any(
         "metallic" in c for c in assembly["coats"]
     )
@@ -328,6 +331,21 @@ def plan_material(
         intensity=defaults["normal"],
         inversedy=normal_y == "opengl",
     )
+    # Standalone recipes can expose a preview normal. Only drop a dedicated
+    # leaf when no layer consumes it. Bevel and other multi-output nodes stay.
+    preview = pins.get("body.normal")
+    if preview and preview not in masks.values() and not any(
+        edge["from"] == preview for edge in dsl["connections"]
+    ):
+        ref = preview.split(".", 1)[0]
+        if any(
+            n["ref"] == ref and n["type"] == "sbs::compositing::normal"
+            for n in dsl["nodes"]
+        ):
+            dsl["nodes"] = [n for n in dsl["nodes"] if n["ref"] != ref]
+            dsl["connections"] = [
+                e for e in dsl["connections"] if not e["to"].startswith(ref + ".")
+            ]
     for mask, channels in required.items():
         for channel in channels:
             if masks[mask] not in reachable(dsl, outputs[channel]):

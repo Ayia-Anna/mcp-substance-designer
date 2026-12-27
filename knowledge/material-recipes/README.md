@@ -1,10 +1,12 @@
 # 材质子图 Recipe 索引
 
-[配方源文件](./recipes.json)包含 61 个可编辑子图，分为 12 类。每个配方都提供中文别名、可调参数、建议范围和 `outputs` 端口映射。Agent 可先搜索再读取单个配方，无需把整份 JSON 放入上下文。
+[配方源文件](./recipes.json)包含 64 个可编辑子图，分为 12 类。每个配方都提供中文别名、可调参数、建议范围和 `outputs` 端口映射。Agent 可先搜索再读取单个配方，无需把整份 JSON 放入上下文。
 
 ## 预览
 
-61 个配方都提供 160×160 灰度 PNG。调用 `sd_get_recipe(recipe_id="brick_wall_height", thumbnail=true)` 获取一张图片和简短说明，追加 `detail="summary"` 可同时查看输入、输出和参数。搜索、分页和普通详情均不带图。离线样图展示 `thumbnail.port` 指定的通道。高度转贴图、AO/曲率和缝隙污垢三个配方使用 `hull_access_panels` 作为示例高度源，见 `thumbnail.sample_height`。查看覆盖参数或多配方组合的实际结果仍需渲染目标图。
+源码压缩包省略了本文的历史插图。可在 [GitHub 上查看完整图表](https://github.com/Ayia-Anna/mcp-substance-designer/blob/main/knowledge/material-recipes/README.md)。
+
+64 个配方都提供 160×160 灰度 PNG。调用 `sd_get_recipe(recipe_id="brick_wall_height", thumbnail=true)` 获取一张图片和简短说明，追加 `detail="summary"` 可同时查看输入、输出和参数。搜索、分页和普通详情均不带图。离线样图展示 `thumbnail.port` 指定的通道。高度转贴图、AO/曲率和缝隙污垢三个配方使用 `hull_access_panels` 作为示例高度源，见 `thumbnail.sample_height`。查看覆盖参数或多配方组合的实际结果仍需渲染目标图。
 
 开发者修改配方后先同步知识库，再用装有服务端依赖的 Python 执行 `python scripts/recipe_previews.py --designer-dir "<Designer 2025 安装目录>"`。服务端发现图结构、参数或 PNG 与记录不一致时返回 `PREVIEW_UNAVAILABLE`，可以不带图重试。
 
@@ -80,7 +82,7 @@
 - 多个高度来源时，用 `links={"r3.height":"r1.height"}` 指定目标与来源。设 `auto_wire=false` 只执行显式连线。未连接的独立配方会在预检中提示。任意节点接线仍用 `sd_build_graph_batch`。
 - 织物参数 `weave_gen.gap` 的标量覆盖会同步设置两个方向。金属磨损按默认细胞高度重新校准了 `wear_mask_levels.levelinlow`，新范围为 0–0.01。旧调用需调整该值。
 
-下表是 Designer 2025 命令行对默认参数组合的 256×256 渲染。表中仅统计一次预检请求和文字返回，使用 `o200k_base`。两种路径的编译结果哈希相同，未计查找、工具定义、图片、写入和模型推理。运行[基准脚本](../../scripts/benchmark_recipe_tokens.py)查看 `compositions`。
+下表保留旧版组合的 256×256 渲染和当时的预检开销。砖墙的结构和默认参数已更新，当前结果请以实际预检和渲染为准。表中仅统计一次预检请求和文字返回，使用 `o200k_base`。当时两种路径的编译结果哈希相同，未计查找、工具定义、图片、写入和模型推理。运行[基准脚本](../../scripts/benchmark_recipe_tokens.py)查看 `compositions`。
 
 | 龙鳞 → 等高线 ink | 砖墙 → PBR roughness | 砖墙 → 污垢 → 苔藓 mask |
 |---|---|---|
