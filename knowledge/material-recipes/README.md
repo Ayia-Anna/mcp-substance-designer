@@ -1,14 +1,14 @@
 # 材质子图 Recipe 索引
 
-[配方源文件](./recipes.json)包含 40 个可编辑子图，分为 12 类。每个配方都提供中文别名、可调参数、建议范围和 `outputs` 端口映射。Agent 可先搜索再读取单个配方，无需把整份 JSON 放入上下文。
+[配方源文件](./recipes.json)包含 61 个可编辑子图，分为 12 类。每个配方都提供中文别名、可调参数、建议范围和 `outputs` 端口映射。Agent 可先搜索再读取单个配方，无需把整份 JSON 放入上下文。
 
 ## 预览
 
-40 个配方都提供 160×160 灰度 PNG。调用 `sd_get_recipe(recipe_id="brick_wall_height", thumbnail=true)` 获取一张图片和简短说明，追加 `detail="summary"` 可同时查看输入、输出和参数。搜索、分页和普通详情均不带图。离线样图展示 `thumbnail.port` 指定的通道。高度转贴图、AO/曲率和缝隙污垢三个配方使用 `hull_access_panels` 作为示例高度源，见 `thumbnail.sample_height`。查看覆盖参数或多配方组合的实际结果仍需渲染目标图。
+61 个配方都提供 160×160 灰度 PNG。调用 `sd_get_recipe(recipe_id="brick_wall_height", thumbnail=true)` 获取一张图片和简短说明，追加 `detail="summary"` 可同时查看输入、输出和参数。搜索、分页和普通详情均不带图。离线样图展示 `thumbnail.port` 指定的通道。高度转贴图、AO/曲率和缝隙污垢三个配方使用 `hull_access_panels` 作为示例高度源，见 `thumbnail.sample_height`。查看覆盖参数或多配方组合的实际结果仍需渲染目标图。
 
 开发者修改配方后先同步知识库，再用装有服务端依赖的 Python 执行 `python scripts/recipe_previews.py --designer-dir "<Designer 2025 安装目录>"`。服务端发现图结构、参数或 PNG 与记录不一致时返回 `PREVIEW_UNAVAILABLE`，可以不带图重试。
 
-下图展示新增 20 个子图的首个输出。使用 Designer 2025 自带的 SAT 编译并渲染 256×256 灰度图，再缩小排版。白色表示高值。颜色分区、发光、湿润等遮罩需要下游着色。
+下图展示早期版本中 20 个子图的首个输出。部分配方已更新，当前默认效果请以 `sd_get_recipe` 返回的缩略图为准。拼图由 Designer 2025 自带的 SAT 编译并渲染为 256×256 灰度图后缩小排版。白色表示高值。颜色分区、发光、湿润等遮罩需要下游着色。
 
 ![20 个材质子图首个输出](./atlas.png)
 

@@ -185,7 +185,11 @@ def recipe_detail(recipe_id, detail="full"):
 
 def prepare_recipe(recipe_id, overrides):
     """Edit a private copy. Reject unknown controls and values outside the recipe contract."""
-    item = recipe_detail(recipe_id)
+    return apply_overrides(recipe_detail(recipe_id), overrides)
+
+
+def apply_overrides(item, overrides):
+    """Apply the same control contract to a private recipe or a catalog preset."""
     controls = _controls(item)
     nodes = {node["ref"]: node for node in item["batch_dsl"]["nodes"]}
     values = dict(overrides or {})

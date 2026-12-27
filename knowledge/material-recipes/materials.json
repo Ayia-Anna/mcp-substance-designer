@@ -32,7 +32,7 @@
     },
     {
       "id": "technique.erosion",
-      "revision": 1,
+      "revision": 2,
       "title": "边缘破损",
       "terms": [
         "剥落",
@@ -45,8 +45,8 @@
         "height",
         "mask"
       ],
-      "method": "先确定轮廓，再用低强度斜率模糊扰动边缘。保留主体平面。",
-      "check": "对比原轮廓，细缝不应被吃掉。",
+      "method": "先保留未损坏的分区 ID 和轮廓。大块缺口改变剪影，细小崩口只沿边缘分配。用不同尺度的驱动做低幅斜率模糊，保护平整中心。",
+      "check": "对比侵蚀前后缝宽与孤立小岛。缝线合并先缩小侵蚀半径；需要圆润风格时先做大倒角，细噪声最后再加。",
       "links": [],
       "nodes": [
         "slope_blur_grayscale_2"
@@ -55,20 +55,25 @@
     },
     {
       "id": "technique.relief",
-      "revision": 1,
+      "revision": 2,
       "title": "局部高度叠加",
       "terms": [
         "浮雕",
         "锈坑",
         "relief",
-        "pitting"
+        "pitting",
+        "翘边",
+        "板边翘起",
+        "raised edge"
       ],
       "channels": [
         "height"
       ],
-      "method": "遮罩限定区域。附着物增加高度，凹坑扣减高度。不要用局部高度替换整个基底。",
-      "check": "检查遮罩外高度不变，掠射光下没有削平或反向。",
-      "links": [],
+      "method": "遮罩限定区域。附着物增加高度，凹坑扣减高度。不要用局部高度替换整个基底。单边翘起可从区域与自身沿目标方向偏移后的差集提取。柔化后再乘原域并局部抬高，改变偏移符号可换边。",
+      "check": "检查遮罩外高度不变，掠射光下没有削平或反向。检查另一侧是否也被抬高。先单看差集，若全黑，核对两个输入和偏移方向。",
+      "links": [
+        "technique.mask"
+      ],
       "nodes": [
         "bevel"
       ],
@@ -139,7 +144,7 @@
     },
     {
       "id": "technique.fibers",
-      "revision": 1,
+      "revision": 3,
       "title": "纤维与方向纹理",
       "terms": [
         "纤维",
@@ -153,8 +158,8 @@
         "height",
         "roughness"
       ],
-      "method": "确定主方向和密度后叠加轻微扭曲，保留经纬或长纤维方向。",
-      "check": "检查沿纹理和垂直方向的平铺与远景闪烁。",
+      "method": "按实际重复宽度估算纱线数。主纱轮廓和细丝共用铺排、偏移及弯曲场，颜色按线圈或经纬分区，细毛只轻微扰动法线和粗糙度。保留疏密不同的主纹和短细丝。顺纹切面的主方向稳定，局部绕节后逐渐恢复。材质的色阶取自同一纤维场。",
+      "check": "缩小到交付尺寸，检查经纬交点仍有上下关系。置换拉伸处先减小大褶皱坡度，再调细丝频率；远景用粗糙度概括亚像素纤维。对照原尺寸与缩略图。等距黑线或每个木结都出现一圈亮边时先检查纹路来源、偏移范围和阈值。",
       "links": [],
       "nodes": [
         "weave_generator",
@@ -245,7 +250,7 @@
     },
     {
       "id": "technique.light",
-      "revision": 1,
+      "revision": 2,
       "title": "发光与光晕",
       "terms": [
         "发光",
@@ -256,8 +261,8 @@
       "channels": [
         "emissive"
       ],
-      "method": "分开亮芯和扩散遮罩，下游指定颜色与强度。",
-      "check": "灰度遮罩不能证明已接入发光输出。",
+      "method": "从线性灰度选出热源，另由更宽的范围控制边带。分别指定发光 RGB 与表面色，渲染曝光和泛光独立调。遮罩白表示发光，源外发光值应为零。",
+      "check": "检查发光输出的实际像素及绑定，关泛光看亮芯，再关发光对照。暗区仍亮先查底色、环境反射和色调映射。",
       "links": [],
       "nodes": [],
       "ports": [
@@ -267,7 +272,7 @@
     },
     {
       "id": "technique.cavity",
-      "revision": 1,
+      "revision": 2,
       "title": "凹陷积灰",
       "terms": [
         "缝隙",
@@ -282,9 +287,11 @@
         "height",
         "mask"
       ],
-      "method": "按基底高度派生 AO 与曲率，将凹陷遮罩和覆盖纹理相乘，避免整面变脏。",
-      "check": "查看凹陷和凸起区域的覆盖差异。",
-      "links": [],
+      "method": "按基底高度派生 AO 与曲率，将凹陷遮罩和覆盖纹理相乘，避免整面变脏。多层合成要逐通道核对权重。上层遮蔽权重为零时只保留下层，底色如已带浓重遮蔽应避免重复压暗。",
+      "check": "查看凹陷和凸起区域的覆盖差异。对比子图输出、最终用途与导出列表，换到最终输出预览后局部反差应可解释。",
+      "links": [
+        "technique.coating"
+      ],
       "nodes": [
         "hbao",
         "curvature_smooth_v2"
@@ -323,7 +330,7 @@
     },
     {
       "id": "technique.oxidation",
-      "revision": 1,
+      "revision": 2,
       "title": "氧化覆盖",
       "terms": [
         "生锈",
@@ -338,8 +345,8 @@
         "basecolor",
         "height"
       ],
-      "method": "同一锈斑同时改变金属度、粗糙度、颜色与局部起伏，裸露金属保持原值。",
-      "check": "对照掩膜和金属度，检查氧化区的镜面变化。",
+      "method": "先分完好涂膜、露底、氧化区。裸材保留金属响应，锈与非金属涂料在金属度中扣除。对同一腐蚀场做宽窄两次选区，差集可作起泡外圈，凹坑另做负高度。",
+      "check": "检查锈芯包含于破损区，外圈不重染内核。单看金属度和粗糙度确认覆盖方向。布满全表面的细污膜不必增加高度。",
       "links": [
         "technique.mask",
         "technique.relief"
@@ -375,7 +382,7 @@
     },
     {
       "id": "technique.palette",
-      "revision": 2,
+      "revision": 4,
       "title": "分区着色",
       "terms": [
         "着色",
@@ -388,8 +395,8 @@
         "basecolor",
         "palette"
       ],
-      "method": "用分区遮罩混合独立颜色，低频色调与微表面分开控制。",
-      "check": "用无光照 BaseColor 排除阴影或高光被画入。",
+      "method": "用分区遮罩混合独立颜色，低频色调与微表面分开控制。色标过密时先减少取色跨度，再手调主色。让基于纹样的色罩随分块一起偏移。板缝、分格和砖缝分别使用其基底的面遮罩。每块的色差取自分区，面内颜色再跟随纹理。",
+      "check": "用无光照 BaseColor 排除阴影或高光被画入。固定曝光和白平衡，比较两种光照，采样前确认线性值与显示编码的区别。",
       "links": [],
       "nodes": [
         "gradient"
@@ -460,12 +467,28 @@
             0.45
           ],
           "roughness": 0.88
+        },
+        "board_face": {
+          "color": [
+            0.132,
+            0.079,
+            0.054
+          ],
+          "roughness": 0.88
+        },
+        "panel_face": {
+          "color": [
+            0.195,
+            0.184,
+            0.17
+          ],
+          "roughness": 0.81
         }
       }
     },
     {
       "id": "technique.rough",
-      "revision": 1,
+      "revision": 2,
       "title": "粗糙度分布",
       "terms": [
         "光泽",
@@ -475,8 +498,8 @@
       "channels": [
         "roughness"
       ],
-      "method": "限制粗糙度范围，按表面处理独立调制。不能直接把灰度高度当成最终粗糙度。",
-      "check": "检查掠射光和原始通道的局部分布。",
+      "method": "限制粗糙度范围，按表面处理独立调制。不能直接把灰度高度当成最终粗糙度。结构图可用于定位区域，先将亮暗范围压缩到所需的光泽区间，再独立加入使用痕迹。平涂风格允许整片共用粗糙度。",
+      "check": "检查掠射光和原始通道的局部分布。比较润湿与干燥状态。全局光泽变化不足以表现积水边界。",
       "links": [],
       "nodes": [],
       "ports": [
@@ -485,7 +508,7 @@
     },
     {
       "id": "technique.sss",
-      "revision": 1,
+      "revision": 2,
       "title": "次表面散射",
       "terms": [
         "透光",
@@ -497,15 +520,15 @@
         "translucency",
         "scatteringdistancescale"
       ],
-      "method": "核实透光遮罩、散射开关与尺度，保留关闭对照。",
-      "check": "对照球体和轮廓光，不能据此确认真实厚度。",
+      "method": "把表面粗糙度、内部散射权重和体积透射分开。translucency 为线性单通道权重，黑色关、白色强。先核对绑定，再启用散射，按物体尺度调整散射距离。",
+      "check": "用相同曝光和轮廓光做开关对照，核实遮罩有非零样本。无厚度的平面无法验证体积吸收，颜色变亮也不能证明具备折射。",
       "links": [],
       "nodes": [],
       "ports": []
     },
     {
       "id": "technique.seam",
-      "revision": 1,
+      "revision": 2,
       "title": "无缝平铺",
       "terms": [
         "接缝",
@@ -519,8 +542,8 @@
         "basecolor",
         "normal"
       ],
-      "method": "在平铺前后分别检查低频分布、单元边界与扭曲。",
-      "check": "比较边界跳变和内部相邻差，再查看多周期预览。",
+      "method": "在平铺前后分别检查低频分布、单元边界与扭曲。位移改变可见轮廓时，还要核对相邻几何边上的顶点位置与细分密度。不同观察距离分别检查周期和细纹。",
+      "check": "比较边界跳变和内部相邻差，再查看多周期预览。材质能平铺仍出现轮廓裂口时，先查网格边界和位移尺度。",
       "links": [],
       "nodes": [],
       "ports": []
@@ -765,7 +788,7 @@
     },
     {
       "id": "assembly.surface",
-      "revision": 2,
+      "revision": 3,
       "title": "非金属基底",
       "terms": [
         "非金属",
@@ -805,7 +828,14 @@
         "cracked_mud_ground_height",
         "paper_handmade_pulp",
         "coral_porous_skeleton",
-        "dragon_scale_armor"
+        "dragon_scale_armor",
+        "loop_pile_relief",
+        "grain_deflection",
+        "pooled_finish",
+        "fluted_courses",
+        "creased_film",
+        "split_terraces",
+        "bent_ribbons"
       ],
       "layers": {},
       "defaults": {
@@ -827,7 +857,7 @@
     },
     {
       "id": "assembly.metal",
-      "revision": 2,
+      "revision": 3,
       "title": "裸金属表面",
       "terms": [
         "裸金属",
@@ -852,7 +882,10 @@
       "bases": [
         "brushed_metal_anisotropy",
         "hull_access_panels",
-        "foil_crumpled_relief"
+        "foil_crumpled_relief",
+        "banded_stock",
+        "recessed_lattice",
+        "pressed_borders"
       ],
       "layers": {},
       "defaults": {
@@ -947,12 +980,20 @@
         {
           "name": "wet",
           "source": "rain.wet",
-          "warp": {"guide": "flow", "angle": 0.25, "intensity": 12.0}
+          "warp": {
+            "guide": "flow",
+            "angle": 0.25,
+            "intensity": 12.0
+          }
         },
         {
           "name": "fringe",
           "source": "rain.fringe",
-          "warp": {"guide": "flow", "angle": 0.25, "intensity": 12.0}
+          "warp": {
+            "guide": "flow",
+            "angle": 0.25,
+            "intensity": 12.0
+          }
         }
       ],
       "coats": [
@@ -969,7 +1010,7 @@
     },
     {
       "id": "assembly.rust",
-      "revision": 2,
+      "revision": 3,
       "title": "金属氧化与点蚀",
       "terms": [
         "锈蚀",
@@ -1000,7 +1041,10 @@
       "bases": [
         "brushed_metal_anisotropy",
         "hull_access_panels",
-        "foil_crumpled_relief"
+        "foil_crumpled_relief",
+        "banded_stock",
+        "recessed_lattice",
+        "pressed_borders"
       ],
       "layers": {
         "rust": "metal_rust_patina_mask"
@@ -1037,7 +1081,7 @@
           "multiply": "growth",
           "range": [
             0.16,
-            0.70,
+            0.7,
             0,
             1
           ]
@@ -1081,7 +1125,7 @@
     },
     {
       "id": "assembly.moss",
-      "revision": 2,
+      "revision": 3,
       "title": "缝隙苔藓",
       "terms": [
         "苔藓",
@@ -1112,7 +1156,8 @@
         "brick_wall_height",
         "stone_wall_blocks_height",
         "cobblestone_paving_height",
-        "wood_bark_height"
+        "wood_bark_height",
+        "split_terraces"
       ],
       "layers": {
         "dirt": "surface_dirt_cavity_mask",
@@ -1159,7 +1204,7 @@
     },
     {
       "id": "assembly.wear",
-      "revision": 1,
+      "revision": 2,
       "title": "漆层磨穿露底",
       "terms": [
         "掉漆",
@@ -1188,7 +1233,8 @@
       "bases": [
         "foil_crumpled_relief",
         "hull_access_panels",
-        "brushed_metal_anisotropy"
+        "brushed_metal_anisotropy",
+        "recessed_lattice"
       ],
       "layers": {
         "wear": "metal_edge_wear_mask"
@@ -1485,7 +1531,7 @@
     },
     {
       "id": "material.wood",
-      "revision": 2,
+      "revision": 3,
       "title": "木地板",
       "terms": [
         "木板",
@@ -1504,9 +1550,9 @@
       "base": "wood_planks_height",
       "assembly": "assembly.surface",
       "color": [
-        0.35,
-        0.18,
-        0.08
+        0.584,
+        0.358,
+        0.21
       ],
       "links": []
     },
@@ -1590,7 +1636,7 @@
     },
     {
       "id": "material.wet_concrete",
-      "revision": 2,
+      "revision": 3,
       "title": "湿混凝土",
       "terms": [
         "水泥雨痕",
@@ -1612,7 +1658,13 @@
         0.34,
         0.3
       ],
-      "links": []
+      "links": [],
+      "overrides": {
+        "rain": {
+          "catchment.intensity": 109.0,
+          "rain_drips.drip_length": 42.0
+        }
+      }
     },
     {
       "id": "material.rusted_steel",
@@ -1715,6 +1767,3070 @@
       "links": [
         "brick_wall_height",
         "technique.cells"
+      ]
+    },
+    {
+      "id": "technique.nap",
+      "revision": 1,
+      "title": "绒面与浮毛",
+      "terms": [
+        "绒毛",
+        "纤维起球",
+        "浮毛",
+        "nap",
+        "pilling"
+      ],
+      "channels": [
+        "height",
+        "roughness",
+        "normal"
+      ],
+      "method": "以纱线外扩的局部区域约束细毛，先调线圈间隙，再调散丝和稀疏毛球。色块按单元取样，边沿适量扩色避免黑边。线股交汇处可逐像素取较高值以免相加削顶。贴股细纹随原型重复，离股散丝在较大范围调制。按最终密度计算法线和遮蔽。",
+      "check": "远看发亮先校正粗糙度，近看毛刺过硬先降法线强度。高度起伏不能代替轮廓上的真实毛发。若随机平移反而突出重复，先恢复节距，再试小角度变化或整体缓弯。",
+      "links": [
+        "technique.fibers",
+        "technique.rough",
+        "technique.registration"
+      ],
+      "nodes": [],
+      "ports": [
+        "nap"
+      ]
+    },
+    {
+      "id": "technique.stitch",
+      "revision": 1,
+      "title": "随形填针",
+      "terms": [
+        "绣花",
+        "针向",
+        "平针绣",
+        "针法",
+        "embroidery",
+        "stitch angle"
+      ],
+      "channels": [
+        "height",
+        "mask",
+        "roughness"
+      ],
+      "method": "将图形按针向和上下关系分区。用片内方向场调制密排细线，边缘错开针尾，按遮挡关系合并高度和颜色。底布的弯曲最后统一作用。",
+      "check": "分别检查针向和颜色掩码。方向突变放在分区线，缝边漏底先增延伸量，再调随机偏角。强度变化不应移动图案。",
+      "links": [
+        "technique.fibers",
+        "technique.mask",
+        "technique.relief"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "technique.seat",
+      "revision": 1,
+      "title": "嵌件与承压边",
+      "terms": [
+        "铆接",
+        "压痕",
+        "嵌件",
+        "seat",
+        "fastener"
+      ],
+      "channels": [
+        "height",
+        "mask",
+        "metallic"
+      ],
+      "method": "同一个实例轮廓派生帽面和向外扩展的环带。软基底先局部下压，再以帽面抬高并切换金属度，硬基底可只留接缝。",
+      "check": "核对环带与中心内部不重叠，金属度不外溢。分辨率变化后按最小可见间距校正边宽。",
+      "links": [
+        "technique.relief",
+        "technique.mask"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "technique.cliff",
+      "revision": 1,
+      "title": "节理与阶面",
+      "terms": [
+        "岩体节理",
+        "岩石造型",
+        "断面",
+        "terrace",
+        "stratification"
+      ],
+      "channels": [
+        "height",
+        "mask",
+        "basecolor"
+      ],
+      "method": "主块决定断裂走向，叠加较弱的分阶斜面，再按同一块域边界切出裂口。颜色优先使用块 ID，少量按坡面变化。",
+      "check": "先在缩略图检查体块主次，再放大看倒角。轮廓像规则网格时改主块尺度和方向，不宜全图堆叠高频噪声。",
+      "links": [
+        "technique.cells",
+        "technique.bands",
+        "technique.erosion"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "technique.branch",
+      "revision": 1,
+      "title": "主次分枝控制",
+      "terms": [
+        "根系",
+        "根须",
+        "枝脉",
+        "树枝",
+        "分叉",
+        "branching",
+        "root network"
+      ],
+      "channels": [
+        "height",
+        "mask"
+      ],
+      "method": "需要可编辑拓扑时沿主曲线散布侧枝，粗细随弧长衰减。远景可用稀疏脊线的邻域限制细脉。两种方法均需控制大分枝数量。",
+      "check": "以多格平铺检查主脉重复和过密闭环。场近似无法保证子枝连接，近景需回到样条检查起点和切线。",
+      "links": [
+        "technique.seam",
+        "technique.mask"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "technique.obstacle",
+      "revision": 2,
+      "title": "绕流与接触过渡",
+      "terms": [
+        "绕流",
+        "木纹绕结",
+        "沙纹",
+        "嵌入",
+        "deflection",
+        "obstacle"
+      ],
+      "channels": [
+        "height",
+        "mask"
+      ],
+      "method": "用障碍物轮廓或峰值生成宽缓的偏移场，扭曲周围条纹。实体和接触区保留独立遮罩，底层先预留高度余量，再混入较硬的轮廓。节疤周围用宽缓标量场偏折木纹，硬边另控坑口。按板分段时，由封闭分区生成二维向量，按区偏移长纹和裂纹，单向偏移适合只打断纵向相位。在障碍两侧错位采样平滑轮廓，取带符号的差值，可使纤维在两侧反向偏折。",
+      "check": "检查条纹在两侧连续、远场不漂移。轮廓穿帮先扩大过渡区，扭曲挤折再减偏移。遮罩尺寸以一个重复单元为基准。核对交界是否越界或串板，向量偏移过大时先缩短位移。",
+      "links": [
+        "technique.warp",
+        "technique.relief",
+        "technique.registration"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "technique.reserve",
+      "revision": 1,
+      "title": "散布留白与禁区",
+      "terms": [
+        "生长区域",
+        "排除区",
+        "散布遮罩",
+        "负空间",
+        "scatter mask",
+        "exclusion zone"
+      ],
+      "channels": [
+        "mask",
+        "height"
+      ],
+      "method": "先划分有效区、禁止区和坡度上限。按实例脚印向内收缩有效区，再放大物件，后填细小元素。共享路径或种子来对齐配件与基底。",
+      "check": "单看遮罩和 ID 检查越界。硬物件不能被末端遮罩截断，细草允许边缘渐隐。换密度后重查空白区与接触关系。",
+      "links": [
+        "technique.mask",
+        "technique.seam"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "technique.brush",
+      "revision": 1,
+      "title": "可重光照的笔触",
+      "terms": [
+        "手绘法线",
+        "水彩",
+        "插画风",
+        "笔触感",
+        "painterly",
+        "brushwork"
+      ],
+      "channels": [
+        "basecolor",
+        "normal",
+        "height"
+      ],
+      "method": "先定大色组，再用稀疏的断笔组织亮边与暗部。高度微笔触可在合成末端派生法线。直接绘制方向时以切线半球取样，混合后重归一化。",
+      "check": "换两个侧光方向并检查法线长度。笔触只出现在底色不会改变高光，直接分阶 RGB 可能破坏单位向量。",
+      "links": [
+        "technique.palette",
+        "technique.normal",
+        "technique.bands"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "technique.glaze",
+      "revision": 1,
+      "title": "局部釉面反射",
+      "terms": [
+        "釉面反光",
+        "釉面粗糙度",
+        "烧结",
+        "glazing",
+        "ceramic sheen"
+      ],
+      "channels": [
+        "height",
+        "roughness",
+        "normal"
+      ],
+      "method": "以单元内部到边界的距离调制光洁度，填缝独立设值。面内少量烧制起伏与单元轻微倾斜分开调。先看高光宽度，再定色差。",
+      "check": "沿接缝到中心读取粗糙度剖面。转动光源时亮点应移动，底色仍干净。边缘积釉时允许局部反转梯度。",
+      "links": [
+        "technique.cells",
+        "technique.rough",
+        "technique.normal"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "technique.profile",
+      "revision": 1,
+      "title": "搭接截面与收口",
+      "terms": [
+        "瓦当",
+        "滴水",
+        "勾头",
+        "屋面瓦",
+        "饰条",
+        "trim sheet",
+        "overlap"
+      ],
+      "channels": [
+        "height",
+        "mask",
+        "normal"
+      ],
+      "method": "先统一每米纹素密度，按截面安排凸脊、回折和分隔槽。连续饰条只在长轴循环，端部单列。选用截面高度控制轮廓，粗糙度保留材料差异。截面曲线、整体幅度、边缘圆度分别控制。先把基面置于灰阶中段，给凹槽和突缘留出双向余量。多带共用风化时可在合成后处理，材性或朝向不同时单带处理。",
+      "check": "跨边拼接检查相位、斜率和留边。观察角度能看见倒扣或背面时转实体建模，平面置换不能解决多值深度。条带间突然出现整级台阶，逐个旁路重复器，检查背景引脚是否多接了一层。",
+      "links": [
+        "technique.seam",
+        "technique.relief",
+        "technique.erosion"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "technique.contact",
+      "revision": 1,
+      "title": "浸没边界与水线",
+      "terms": [
+        "浸入",
+        "弯月面",
+        "液体接触",
+        "漂浮",
+        "meniscus",
+        "submerged"
+      ],
+      "channels": [
+        "height",
+        "mask",
+        "roughness"
+      ],
+      "method": "用实体相对液面的正高度差决定露出部位。仅在液面一侧构造窄边改变法线与光泽。保留散布前凹口遮罩，控制局部积液和气泡。",
+      "check": "升降液面检查暴露面积单调变化，气泡应遵守接触区。透明汤液或运动界面需分离表面并在着色器检查厚度。",
+      "links": [
+        "technique.wet",
+        "technique.relief"
+      ],
+      "nodes": [],
+      "ports": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "technique.depth",
+      "revision": 1,
+      "title": "表层与内含物",
+      "terms": [
+        "冰层深度",
+        "霜花",
+        "冰内裂隙",
+        "内部散射",
+        "buried fracture",
+        "internal frost"
+      ],
+      "channels": [
+        "basecolor",
+        "height",
+        "roughness",
+        "translucency"
+      ],
+      "method": "保留硬裂和片区 ID。内层做较宽的低频偏移与模糊，驱动色差、雾度或散射权重。外部划痕只用小幅起伏破坏高光。",
+      "check": "分别关闭内部着色和表面法线，内裂不应全部变成深刻槽。需要视差时使用分层几何或专用着色器。",
+      "links": [
+        "technique.sss",
+        "technique.warp"
+      ],
+      "nodes": [],
+      "ports": [
+        "haze"
+      ]
+    },
+    {
+      "id": "technique.hierarchy",
+      "revision": 2,
+      "title": "父区域约束子结构",
+      "terms": [
+        "结构分区",
+        "嵌板",
+        "层级面板",
+        "凹槽",
+        "panel hierarchy",
+        "inset"
+      ],
+      "channels": [
+        "mask",
+        "height",
+        "metallic"
+      ],
+      "method": "先输出稳定的主分区及缝隙。将子细节限制在父区域内部，使用同一分区控制涂装、光带和磨损。暴露结构参数优先于局部噪声。对称且等节距的安装点可用镜像。非对称件按可装配范围独立定位，数量变化后重查边距。偏移相位和切口尺寸分别调。区分需要保持对齐的状态对照和独立的设计变体。后者优先改变主分区、密度与采样位置，再调整配色。",
+      "check": "切换面板数量、尺度及随机种子，检查装饰是否跨缝，金属遮罩是否误含漆层。单看 ID 确认没有失去父子关系。交错错位时单独查看横向、纵向和棋盘筛选，确认哪些在同时起作用。以真实面遮罩裁切最后的覆盖信号。需要跨部件流动的液体与附着在单块上的装饰分开处理。",
+      "links": [
+        "technique.mask",
+        "technique.cells",
+        "technique.relief",
+        "technique.registration"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "technique.fold",
+      "revision": 1,
+      "title": "薄片折线与印刷",
+      "terms": [
+        "褶皱",
+        "印刷纸",
+        "折纸",
+        "纸面",
+        "paper crease",
+        "printed film"
+      ],
+      "channels": [
+        "height",
+        "roughness",
+        "basecolor"
+      ],
+      "method": "以大曲面组织张力，窄折线叠加在曲面上。印刷图案沿共同位移场变形，细小污迹优先进入粗糙度。",
+      "check": "侧光检查峰谷，关闭微皱后主折线仍可读。若字样在折痕处漂移，先查坐标变换，再调晕染。",
+      "links": [
+        "technique.warp",
+        "technique.rough"
+      ],
+      "nodes": [],
+      "ports": [
+        "ridge"
+      ]
+    },
+    {
+      "id": "technique.section",
+      "revision": 1,
+      "title": "多层截面与剥离",
+      "terms": [
+        "断口",
+        "截面",
+        "外壳",
+        "夹心",
+        "破口",
+        "切面",
+        "cross section",
+        "shell thickness"
+      ],
+      "channels": [
+        "height",
+        "mask",
+        "basecolor"
+      ],
+      "method": "从同一裁切场提取嵌套边界。相邻覆盖区作差得到断面环带，各材质使用独立颜色和粗糙度，按可见权重消除下层细节。",
+      "check": "扫过切入深度，检查各层厚度是否为正。重叠处按高度或可见性决定归属，叠加高度可能饱和。",
+      "links": [
+        "technique.relief",
+        "technique.mask"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "technique.phase",
+      "revision": 1,
+      "title": "分区错相与联动",
+      "terms": [
+        "眼睑",
+        "眨眼",
+        "参数动画",
+        "局部形变",
+        "phase offset",
+        "blink"
+      ],
+      "channels": [
+        "height",
+        "mask",
+        "roughness"
+      ],
+      "method": "用归一化相位控制开放度，按区域 ID 错开起始点。局部坐标随轮廓同步变化，邻域形变随距离衰减。过渡采用缓入缓出。",
+      "check": "在起点、中间和终点核对遮挡、周边拉伸与法线连续性。三张状态图不能替代时间采样检查。",
+      "links": [
+        "technique.mask",
+        "technique.warp"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "technique.registration",
+      "revision": 2,
+      "title": "实例属性对齐",
+      "terms": [
+        "错位",
+        "随机种子",
+        "散布数据",
+        "位置图",
+        "scatter data",
+        "registration"
+      ],
+      "channels": [
+        "mask",
+        "basecolor",
+        "height"
+      ],
+      "method": "散布后用同一组实例变换驱动颜色、材质分类、局部坐标和凹口。重复采样器必须同步数量、位置、旋转、种子及遮挡次序。分块铺贴先在局部单元中构造内嵌件和边框，再重复整个单元。连续纤维按分区偏移采样，各层共用偏移和面边界。",
+      "check": "切换随机种子并用纯色 ID 对照高度轮廓。局部花纹漂移时先查坐标继承，不要用扩张遮罩掩盖大幅偏移。改变行列数，再查边角和跨周期的单元。颜色、高度及发光分别查看，尤其留意变形或模糊后重新越界的像素。",
+      "links": [
+        "technique.cells",
+        "technique.mask"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "technique.char",
+      "revision": 1,
+      "title": "炭化前沿",
+      "terms": [
+        "焦边",
+        "燃烧边界",
+        "白灰",
+        "char front",
+        "burn front"
+      ],
+      "channels": [
+        "emissive",
+        "mask",
+        "roughness"
+      ],
+      "method": "同一推进场分出未受影响区、焦化层和粉化层。裂缝发光只在反应区域出现，灰层可削弱发光。覆盖强度与前沿位置分别调节。",
+      "check": "查看推进前后的原表面分区。熄灭时发光为零，木纹和炭层仍有区别。不要把发光亮度烘入底色。",
+      "links": [
+        "technique.light",
+        "technique.section"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "diagnostic.nap",
+      "revision": 1,
+      "title": "织物发塑或绒感消失",
+      "terms": [
+        "绒毛看不见",
+        "毛衣像塑料",
+        "布料像塑料",
+        "flat fuzz",
+        "没有毛绒感",
+        "没有绒毛",
+        "绒感消失",
+        "没有绒感",
+        "no fuzz",
+        "missing fibers"
+      ],
+      "channels": [
+        "height",
+        "roughness",
+        "normal"
+      ],
+      "method": "检查绒毛遮罩的非零比例、粗糙度和像素覆盖。先降低过强的硬高光，再按最终缩放恢复细丝。",
+      "check": "相同灯光下开关绒毛。若原图有效而远景消失，检查过滤与采样。",
+      "links": [
+        "technique.nap",
+        "technique.stitch"
+      ]
+    },
+    {
+      "id": "diagnostic.emission",
+      "revision": 1,
+      "title": "发光缺失或泛白",
+      "terms": [
+        "不发光",
+        "发光没有效果",
+        "没有自发光",
+        "没有发光",
+        "no emission",
+        "no emissive",
+        "no glow",
+        "not glowing",
+        "missing emission",
+        "自发光无效"
+      ],
+      "channels": [
+        "emissive"
+      ],
+      "method": "核对发光端口的 RGB、遮罩极性、强度和绑定。亮芯纯白时先关泛光、降曝光，再检查数值是否截断。",
+      "check": "在遮罩内外读取发光值。通道非零而画面无差异时再核查渲染端。",
+      "links": [
+        "technique.light",
+        "diagnostic.binding"
+      ]
+    },
+    {
+      "id": "diagnostic.contact",
+      "revision": 1,
+      "title": "覆盖边界漂浮或穿插",
+      "terms": [
+        "贴花漂浮",
+        "边缘穿插",
+        "液面像油漆",
+        "floating layer",
+        "浮在表面",
+        "浮在上面",
+        "layer floats",
+        "floating decal"
+      ],
+      "channels": [
+        "height",
+        "mask"
+      ],
+      "method": "查看实体与表面的相对高度，核对可见区和接触环是否使用同一坐标。先纠正极性与切入深度，再调模糊。",
+      "check": "只看交界处的剖面。边界双亮线通常要复查两个重叠的环带。",
+      "links": [
+        "technique.contact",
+        "technique.registration"
+      ]
+    },
+    {
+      "id": "technique.detail_normal",
+      "revision": 1,
+      "title": "置换与微法线分频",
+      "terms": [
+        "位移穿帮",
+        "表面细节",
+        "浮钉",
+        "微法线",
+        "detail normal",
+        "displacement scale"
+      ],
+      "channels": [
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "method": "以低频高度控制真实位移。固定件按局部基面高度加偏移，再由带细节的高度计算法线或遮蔽。传入多通道混合器时检查高度权重。坡面上的接触孔与钉冠应共用锚点，取锚点附近的平滑基准，避免微噪声使整颗紧固件随之倾斜。",
+      "check": "检查斜面两端固定件露出量。高度恒定或权重为零时，只能确认法线效果。若引擎已从位移重算法线，避免再叠同一频段。起伏明显时用方格检查斜面纹素的拉伸，局部压缩要让颜色和微法线同步。",
+      "links": [
+        "technique.normal",
+        "technique.relief",
+        "technique.registration"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "technique.style_plane",
+      "revision": 1,
+      "title": "大面简化与边缘提色",
+      "terms": [
+        "大面",
+        "色阶过硬",
+        "风格化边缘",
+        "切面处理",
+        "plane breaks",
+        "edge tint"
+      ],
+      "channels": [
+        "height",
+        "basecolor",
+        "roughness"
+      ],
+      "method": "在封闭分区内用不同方向的渐变部分裁切高度。先用结构高度提取宽边，再加细纹；低频色阶与连续色场软混，亮面可减少小起伏。从低频法线生成平滑曲率时把宽亮边和细小损耗分开。靠轮廓识别的突岩需另查网格侧影。",
+      "check": "检查大面是否仍有留白。抖动过强先减细线，再检查分阶过渡。风格化明暗可以偏色，法线和粗糙度仍用数据纹理解码。转动灯光并检查远景，若亮线随视角应变化，就不要将它固定在底色。",
+      "links": [
+        "technique.brush",
+        "technique.cliff"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "technique.coating",
+      "revision": 1,
+      "title": "表层可见性与混合",
+      "terms": [
+        "蒙层穿透",
+        "高度混合",
+        "表面交界",
+        "height blend",
+        "top coat"
+      ],
+      "channels": [
+        "basecolor",
+        "height",
+        "normal",
+        "roughness",
+        "mask"
+      ],
+      "method": "可竞争的表面先统一高度基准，在相对高度差上调覆盖偏移和过渡宽度。实体覆盖复用胜出遮罩换色、换粗糙度并替换高度，附着物用增量。独立的细法线需要保留时，先用法线专用算子合成，再按实际可见遮罩混合。上层另有遮蔽或金属度时，逐个核对覆盖权重。",
+      "check": "用全黑、全白和中间遮罩检查三态。涂膜通常只改反射与底色，金属响应取决于最上层。不要将普通透明混合当作逐像素高度竞争。交换高度输入后复核白色指向，用纯色临时标记两层。局部软化只在交界窄带内施加。",
+      "links": [
+        "technique.mask",
+        "technique.relief",
+        "technique.detail_normal"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "assembly.studded",
+      "revision": 1,
+      "title": "软面嵌扣",
+      "terms": [
+        "金属嵌扣",
+        "铆钉",
+        "studs",
+        "studded"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "method": "压圈仅凹陷软面。钉帽按同一可见区替换高度、金属度和表面着色。",
+      "check": "先核对金属度和钉帽区域，再检查钉顶没有底纹穿过。硬面可减弱压圈。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.normal",
+        "technique.palette",
+        "technique.relief",
+        "technique.rough",
+        "technique.seat"
+      ],
+      "bases": [
+        "fabric_heavy_canvas_height",
+        "leather_grain_height",
+        "fabric_weave_height"
+      ],
+      "layers": {
+        "fitting": "seated_caps"
+      },
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.48,
+          0.73
+        ],
+        "metallic": 0,
+        "normal": 1.2
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "seat",
+          "source": "fitting.rim"
+        },
+        {
+          "name": "head",
+          "source": "fitting.mask"
+        }
+      ],
+      "coats": [
+        {
+          "mask": "seat",
+          "darken": 0.67,
+          "roughness": 0.81,
+          "height": {
+            "source": "fitting.rim",
+            "depth": -0.14
+          }
+        },
+        {
+          "mask": "head",
+          "basecolor": [
+            0.7255,
+            0.6078,
+            0.4314
+          ],
+          "roughness": 0.29,
+          "height": {
+            "source": "fitting.height",
+            "depth": 1.0,
+            "mode": "replace"
+          },
+          "metallic": 1
+        }
+      ]
+    },
+    {
+      "id": "material.studded_cloth",
+      "revision": 1,
+      "title": "镶钉织物",
+      "terms": [
+        "镶钉布",
+        "铆钉布料",
+        "studded fabric"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "fabric_heavy_canvas_height",
+      "assembly": "assembly.studded",
+      "color": [
+        0.2824,
+        0.2275,
+        0.2196
+      ],
+      "links": []
+    },
+    {
+      "id": "assembly.tooled",
+      "revision": 1,
+      "title": "压印表面",
+      "terms": [
+        "压印",
+        "压花",
+        "embossed"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "method": "基底与模具的重复尺寸独立。压纹按局部高度叠加，光泽由边带控制。大面积平顶先降基底高值。",
+      "check": "关闭压纹比较平区粗糙度。空乘法输入应为白，空加法输入应为黑。核对压纹未产生大块满值。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.mask",
+        "technique.normal",
+        "technique.palette",
+        "technique.relief",
+        "technique.rough"
+      ],
+      "bases": [
+        "leather_grain_height",
+        "paper_handmade_pulp",
+        "pooled_finish"
+      ],
+      "layers": {
+        "stamp": "pressed_borders"
+      },
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.48,
+          0.73
+        ],
+        "metallic": 0,
+        "normal": 1.2
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "stamp_area",
+          "source": "stamp.height",
+          "range": [
+            0,
+            0.5,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "line",
+          "source": "stamp.mask"
+        }
+      ],
+      "coats": [
+        {
+          "mask": "stamp_area",
+          "darken": 0.46,
+          "roughness": 0.38,
+          "height": {
+            "source": "stamp.height",
+            "depth": 0.32
+          }
+        },
+        {
+          "mask": "line",
+          "darken": 0.78,
+          "roughness": 0.27
+        }
+      ]
+    },
+    {
+      "id": "material.tooled_hide",
+      "revision": 2,
+      "title": "压花皮革",
+      "terms": [
+        "汽车皮革",
+        "人造革",
+        "压纹皮革",
+        "embossed leather"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "leather_grain_height",
+      "assembly": "assembly.tooled",
+      "color": [
+        0.3725,
+        0.2157,
+        0.1569
+      ],
+      "links": [],
+      "overrides": {
+        "stamp": {
+          "boss.x_amount": 7,
+          "boss.y_amount": 6,
+          "stamp_shape.opacitymult": 0.09
+        }
+      }
+    },
+    {
+      "id": "assembly.thread_fill",
+      "revision": 1,
+      "title": "双色绣层",
+      "terms": [
+        "绣线",
+        "刺绣",
+        "embroidered"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "method": "针区压低底布细节，填入独立针向的起伏。亮丝只作用于同一针区内部。",
+      "check": "更换织物密度并观察图案边界。分离亮丝与织物光泽，检查远景是否出现闪烁。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.normal",
+        "technique.palette",
+        "technique.registration",
+        "technique.rough",
+        "technique.stitch"
+      ],
+      "bases": [
+        "fabric_weave_height",
+        "fabric_heavy_canvas_height",
+        "loop_pile_relief"
+      ],
+      "layers": {
+        "thread": "stitch_turns"
+      },
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.48,
+          0.73
+        ],
+        "metallic": 0,
+        "normal": 1.2
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "pattern",
+          "source": "thread.mask"
+        },
+        {
+          "name": "highlights",
+          "source": "thread.grain",
+          "multiply": "pattern"
+        }
+      ],
+      "coats": [
+        {
+          "mask": "pattern",
+          "basecolor": [
+            0.7255,
+            0.4078,
+            0.2078
+          ],
+          "roughness": 0.41,
+          "height": {
+            "source": "thread.height",
+            "depth": 0.8,
+            "mode": "replace"
+          }
+        },
+        {
+          "mask": "highlights",
+          "basecolor": [
+            0.9373,
+            0.8157,
+            0.5725
+          ],
+          "roughness": 0.33
+        }
+      ]
+    },
+    {
+      "id": "material.needlework",
+      "revision": 1,
+      "title": "刺绣织物",
+      "terms": [
+        "绣花布料",
+        "绣布",
+        "embroidered textile",
+        "刺绣",
+        "embroidery",
+        "satin stitch",
+        "embroidery stitches"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "fabric_weave_height",
+      "assembly": "assembly.thread_fill",
+      "color": [
+        0.1137,
+        0.2235,
+        0.2627
+      ],
+      "links": []
+    },
+    {
+      "id": "assembly.nap",
+      "revision": 1,
+      "title": "绒层整理",
+      "terms": [
+        "浮毛层",
+        "毛绒",
+        "fuzzy"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "method": "用线圈邻域里的绒毛改变纤维端部明度和光泽，纱线本体起伏由基底控制。",
+      "check": "分别关闭绒毛覆盖和纱线微高度，远景检查是否过亮。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.nap",
+        "technique.normal",
+        "technique.palette",
+        "technique.rough"
+      ],
+      "bases": [
+        "loop_pile_relief"
+      ],
+      "layers": {},
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.65,
+          0.8
+        ],
+        "metallic": 0,
+        "normal": 0.85
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "ends",
+          "source": "body.nap"
+        }
+      ],
+      "coats": [
+        {
+          "mask": "ends",
+          "basecolor": [
+            0.8471,
+            0.7647,
+            0.6471
+          ],
+          "roughness": 0.94
+        }
+      ]
+    },
+    {
+      "id": "material.wool",
+      "revision": 1,
+      "title": "毛线针织",
+      "terms": [
+        "针织毛衣",
+        "羊毛",
+        "针织面料",
+        "knitted wool",
+        "wool fabric",
+        "毛衣",
+        "绒毛",
+        "针织",
+        "wool",
+        "sweater",
+        "knit",
+        "knitwear",
+        "knitted fabric"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "loop_pile_relief",
+      "assembly": "assembly.nap",
+      "color": [
+        0.6,
+        0.3882,
+        0.2863
+      ],
+      "links": []
+    },
+    {
+      "id": "assembly.scree",
+      "revision": 1,
+      "title": "碎屑堆积",
+      "terms": [
+        "碎砾",
+        "沙砾",
+        "scree",
+        "gravel"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "method": "碎屑的外邻域压低底层，内部加正高差。主体起伏与外围色差分开调。",
+      "check": "检查外围没有硬线，最大石块不截平。更换波纹方向后检查障碍物两侧。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.normal",
+        "technique.obstacle",
+        "technique.palette",
+        "technique.reserve",
+        "technique.rough"
+      ],
+      "bases": [
+        "sand_dunes_ripples_height",
+        "terrain_erosion_height",
+        "cracked_mud_ground_height",
+        "split_terraces"
+      ],
+      "layers": {
+        "grit": "scattered_chips"
+      },
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.48,
+          0.73
+        ],
+        "metallic": 0,
+        "normal": 1.2
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "contact",
+          "source": "grit.zone"
+        },
+        {
+          "name": "rock",
+          "source": "grit.mask"
+        },
+        {
+          "name": "crests",
+          "source": "grit.height",
+          "multiply": "rock"
+        }
+      ],
+      "coats": [
+        {
+          "mask": "contact",
+          "darken": 0.86,
+          "roughness": 0.77,
+          "height": {
+            "source": "grit.zone",
+            "depth": -0.057
+          }
+        },
+        {
+          "mask": "rock",
+          "basecolor": [
+            0.4039,
+            0.3412,
+            0.2941
+          ],
+          "roughness": 0.54,
+          "height": {
+            "source": "grit.height",
+            "depth": 0.32
+          }
+        },
+        {
+          "mask": "crests",
+          "basecolor": [
+            0.7059,
+            0.6471,
+            0.5922
+          ],
+          "roughness": 0.61
+        }
+      ]
+    },
+    {
+      "id": "material.sand_gravel",
+      "revision": 1,
+      "title": "砂砾地表",
+      "terms": [
+        "沙漠碎石",
+        "砂石地面",
+        "沙丘碎石",
+        "desert gravel"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "sand_dunes_ripples_height",
+      "assembly": "assembly.scree",
+      "color": [
+        0.7569,
+        0.5804,
+        0.3765
+      ],
+      "links": []
+    },
+    {
+      "id": "assembly.roots",
+      "revision": 1,
+      "title": "地面分枝",
+      "terms": [
+        "根系",
+        "树根",
+        "roots"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "method": "用脊线场模拟地表根脉，反向软选区限制草叶。该近似适合中景，精确生长关系需另建样条。",
+      "check": "查看根脉是否挡住幼芽，扩大重复次数排查闭合网格。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.branch",
+        "technique.normal",
+        "technique.palette",
+        "technique.reserve",
+        "technique.rough"
+      ],
+      "bases": [
+        "terrain_erosion_height",
+        "cracked_mud_ground_height",
+        "sand_dunes_ripples_height"
+      ],
+      "layers": {
+        "network": "branching_ridges",
+        "leaf": "meadow_strokes"
+      },
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.48,
+          0.73
+        ],
+        "metallic": 0,
+        "normal": 1.2
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "root",
+          "source": "network.mask"
+        },
+        {
+          "name": "space",
+          "source": "root",
+          "range": [
+            0.06,
+            0.77,
+            1,
+            0
+          ]
+        },
+        {
+          "name": "bark",
+          "source": "network.height",
+          "multiply": "root"
+        },
+        {
+          "name": "shoot",
+          "source": "leaf.mask",
+          "multiply": "space"
+        }
+      ],
+      "coats": [
+        {
+          "mask": "root",
+          "basecolor": [
+            0.3608,
+            0.2471,
+            0.1608
+          ],
+          "roughness": 0.75,
+          "height": {
+            "source": "network.height",
+            "depth": 0.24
+          }
+        },
+        {
+          "mask": "bark",
+          "basecolor": [
+            0.6275,
+            0.4667,
+            0.2902
+          ],
+          "roughness": 0.68
+        },
+        {
+          "mask": "shoot",
+          "basecolor": [
+            0.451,
+            0.5098,
+            0.2667
+          ],
+          "roughness": 0.64,
+          "height": {
+            "source": "leaf.height",
+            "depth": 0.16
+          }
+        }
+      ]
+    },
+    {
+      "id": "material.root_litter",
+      "revision": 1,
+      "title": "林下地表",
+      "terms": [
+        "森林地表",
+        "根系地面",
+        "林地",
+        "forest floor"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "terrain_erosion_height",
+      "assembly": "assembly.roots",
+      "color": [
+        0.2824,
+        0.2314,
+        0.1647
+      ],
+      "links": []
+    },
+    {
+      "id": "assembly.wash",
+      "revision": 2,
+      "title": "断笔着色",
+      "terms": [
+        "手绘",
+        "绘画风",
+        "风格化",
+        "painterly",
+        "stylized",
+        "漫画风",
+        "刷痕",
+        "hand-painted",
+        "stylised"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "method": "分阶色块与细笔触分开调色。少量笔触进入高度，统一派生可重光照法线。此层保持非金属。",
+      "check": "旋转侧光检查轮廓是否保留，避免笔触破坏大面。粗糙度和法线按数据纹理解码。检查单块边界，笔触和着色不得填平灰缝。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.bands",
+        "technique.brush",
+        "technique.normal",
+        "technique.palette",
+        "technique.registration",
+        "technique.rough"
+      ],
+      "bases": [
+        "pooled_finish",
+        "poured_concrete_wall_height",
+        "grain_deflection",
+        "split_terraces",
+        "hull_access_panels",
+        "fluted_courses",
+        "paper_handmade_pulp"
+      ],
+      "layers": {
+        "brush": "broken_wash"
+      },
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.48,
+          0.73
+        ],
+        "metallic": 0,
+        "normal": 0.84
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "wash",
+          "source": "brush.palette",
+          "warp": {
+            "guide": "body.height",
+            "intensity": 13.0,
+            "angle": 0.16
+          },
+          "range": [
+            0.21,
+            0.94,
+            0.01,
+            0.34
+          ]
+        },
+        {
+          "name": "strokes",
+          "source": "brush.ink",
+          "warp": {
+            "guide": "body.height",
+            "intensity": 13.0,
+            "angle": 0.16
+          }
+        }
+      ],
+      "coats": [
+        {
+          "mask": "wash",
+          "basecolor": [
+            0.8353,
+            0.6824,
+            0.502
+          ],
+          "height": {
+            "source": "brush.height",
+            "depth": 0.04
+          }
+        },
+        {
+          "mask": "strokes",
+          "darken": 0.73,
+          "roughness": 0.62
+        }
+      ],
+      "face_masks": {
+        "pooled_finish": "tile_mask",
+        "poured_concrete_wall_height": "panel_face",
+        "hull_access_panels": "panel_face"
+      }
+    },
+    {
+      "id": "material.painted_rock",
+      "revision": 2,
+      "title": "风格化岩壁",
+      "terms": [
+        "卡通岩石",
+        "手绘岩壁",
+        "stylized cliff",
+        "手绘石壁",
+        "hand-painted rock",
+        "stylised rock"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "split_terraces",
+      "assembly": "assembly.wash",
+      "color": [
+        0.451,
+        0.3765,
+        0.4745
+      ],
+      "links": [],
+      "overrides": {
+        "body": {
+          "plates.scale": 8
+        },
+        "brush": {
+          "perlin_noise_1.scale": 5,
+          "quantize_grayscale_5.steps": 4
+        }
+      }
+    },
+    {
+      "id": "material.painted_tile",
+      "revision": 2,
+      "title": "手绘花砖",
+      "terms": [
+        "手绘砖",
+        "厚涂砖",
+        "painterly tiles"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "pooled_finish",
+      "assembly": "assembly.wash",
+      "color": [
+        0.2235,
+        0.4667,
+        0.549
+      ],
+      "links": [],
+      "overrides": {
+        "body": {
+          "slab.x_amount": 4,
+          "slab.y_amount": 5,
+          "slab.position_offset": 0.0
+        },
+        "brush": {
+          "perlin_noise_1.scale": 12,
+          "bend_3.intensity": 6.0
+        }
+      }
+    },
+    {
+      "id": "material.painted_cement",
+      "revision": 2,
+      "title": "风格化混凝土",
+      "terms": [
+        "卡通混凝土",
+        "stylized concrete"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "poured_concrete_wall_height",
+      "assembly": "assembly.wash",
+      "color": [
+        0.5373,
+        0.5412,
+        0.5765
+      ],
+      "links": [],
+      "overrides": {
+        "body": {
+          "concrete_panels.x_amount": 3,
+          "concrete_panels.y_amount": 3
+        },
+        "brush": {
+          "perlin_noise_1.scale": 9,
+          "bend_3.intensity": 14.0
+        }
+      }
+    },
+    {
+      "id": "assembly.pen_grain",
+      "revision": 2,
+      "title": "分阶勾纹",
+      "terms": [
+        "手绘木纹",
+        "木刻着色",
+        "illustrated grain"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "method": "从基底纤维提取窄暗纹和宽亮区。随木结弯曲的线条只浅刻一次，板缝同时限制线和提色。",
+      "check": "对照颜色、粗糙度和高度，暗纹应随基底方向变化。关掉勾线仍应看得出同一束纤维。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.bands",
+        "technique.normal",
+        "technique.obstacle",
+        "technique.palette",
+        "technique.registration",
+        "technique.rough"
+      ],
+      "bases": [
+        "wood_planks_height",
+        "grain_deflection",
+        "wood_bark_height"
+      ],
+      "layers": {
+        "lines": "carved_woodcut_grain"
+      },
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.48,
+          0.73
+        ],
+        "metallic": 0,
+        "normal": 1.2
+      },
+      "wiring": {
+        "lines.grain": "body.grain"
+      },
+      "signals": [
+        {
+          "name": "light",
+          "source": "lines.variation",
+          "range": [
+            0.5,
+            0.81,
+            0.0,
+            0.37
+          ]
+        },
+        {
+          "name": "line",
+          "source": "lines.ink"
+        }
+      ],
+      "coats": [
+        {
+          "mask": "light",
+          "basecolor": [
+            0.898,
+            0.6863,
+            0.4196
+          ],
+          "roughness": 0.45
+        },
+        {
+          "mask": "line",
+          "roughness": 0.71,
+          "height": {
+            "source": "lines.ink",
+            "depth": -0.034
+          },
+          "darken": 0.515
+        }
+      ],
+      "face_masks": {
+        "wood_planks_height": "board_face"
+      }
+    },
+    {
+      "id": "material.painted_wood",
+      "revision": 2,
+      "title": "风格化木纹",
+      "terms": [
+        "手绘木头",
+        "stylized wood",
+        "卡通木纹",
+        "手绘木板",
+        "cartoon wood",
+        "hand-painted wood",
+        "stylised wood"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "grain_deflection",
+      "assembly": "assembly.pen_grain",
+      "color": [
+        0.6784,
+        0.3882,
+        0.2314
+      ],
+      "links": [],
+      "overrides": {
+        "body": {
+          "eyes.x_amount": 2,
+          "eyes.random_mask": 0.39,
+          "fiber_bands.Y_Amount": 13,
+          "bend_4.intensity": 21.0
+        }
+      }
+    },
+    {
+      "id": "assembly.field",
+      "revision": 1,
+      "title": "层叠草色",
+      "terms": [
+        "草丛",
+        "草地",
+        "meadow"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "method": "低频区域定义草地与留白，草叶继承该区域。用独立色阶打散叶尖。",
+      "check": "关闭植被观察底层，确认留白区无散落草叶，调整叶长避免均匀短线。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.brush",
+        "technique.normal",
+        "technique.palette",
+        "technique.reserve",
+        "technique.rough"
+      ],
+      "bases": [
+        "broken_wash",
+        "terrain_erosion_height"
+      ],
+      "layers": {
+        "grass": "meadow_strokes"
+      },
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.48,
+          0.73
+        ],
+        "metallic": 0,
+        "normal": 1.2
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "field",
+          "source": "grass.zone"
+        },
+        {
+          "name": "blades",
+          "source": "grass.mask"
+        },
+        {
+          "name": "bright",
+          "source": "grass.palette",
+          "multiply": "blades"
+        }
+      ],
+      "coats": [
+        {
+          "mask": "field",
+          "basecolor": [
+            0.3373,
+            0.4706,
+            0.3216
+          ],
+          "roughness": 0.78
+        },
+        {
+          "mask": "blades",
+          "basecolor": [
+            0.4706,
+            0.6,
+            0.2392
+          ],
+          "roughness": 0.67,
+          "height": {
+            "source": "grass.height",
+            "depth": 0.19
+          }
+        },
+        {
+          "mask": "bright",
+          "basecolor": [
+            0.8706,
+            0.8235,
+            0.4275
+          ],
+          "roughness": 0.61
+        }
+      ]
+    },
+    {
+      "id": "material.painted_grass",
+      "revision": 1,
+      "title": "水彩草甸",
+      "terms": [
+        "水彩草地",
+        "风格化草地",
+        "stylized grass",
+        "watercolor meadow"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "broken_wash",
+      "assembly": "assembly.field",
+      "color": [
+        0.749,
+        0.5804,
+        0.4078
+      ],
+      "links": []
+    },
+    {
+      "id": "assembly.heat",
+      "revision": 2,
+      "title": "热裂发光",
+      "terms": [
+        "熔岩",
+        "炽热裂缝",
+        "lava",
+        "incandescent"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion",
+        "emissive"
+      ],
+      "method": "先覆暗红边带，再让窄裂隙控制浅槽和亮芯。发光输出需单独绑定。",
+      "check": "保持曝光不变，检查外侧黑场和芯部亮度。关泛光后细线应可区分。弯曲后重新核对亮芯和对应凹槽。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.light",
+        "technique.mask",
+        "technique.normal",
+        "technique.palette",
+        "technique.relief",
+        "technique.rough"
+      ],
+      "bases": [
+        "split_terraces",
+        "bent_ribbons",
+        "cracked_mud_ground_height"
+      ],
+      "layers": {
+        "hot": "lava_emissive_fissures"
+      },
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.48,
+          0.73
+        ],
+        "metallic": 0,
+        "normal": 1.2
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "border",
+          "source": "hot.glow",
+          "warp": {
+            "guide": "body.height",
+            "intensity": 7.0,
+            "angle": 0.22
+          }
+        },
+        {
+          "name": "core",
+          "source": "hot.emissive",
+          "warp": {
+            "guide": "body.height",
+            "intensity": 7.0,
+            "angle": 0.22
+          }
+        }
+      ],
+      "coats": [
+        {
+          "mask": "border",
+          "basecolor": [
+            0.5647,
+            0.2118,
+            0.1529
+          ],
+          "roughness": 0.44,
+          "emissive": [
+            0.5647,
+            0.1412,
+            0.0078
+          ]
+        },
+        {
+          "mask": "core",
+          "basecolor": [
+            0.9451,
+            0.4745,
+            0.1569
+          ],
+          "roughness": 0.29,
+          "height": {
+            "source": "core",
+            "depth": -0.082
+          },
+          "emissive": [
+            1.0,
+            0.3294,
+            0.0157
+          ]
+        }
+      ]
+    },
+    {
+      "id": "material.molten",
+      "revision": 1,
+      "title": "流纹熔岩",
+      "terms": [
+        "岩浆",
+        "流动熔岩",
+        "molten lava"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion",
+        "emissive"
+      ],
+      "base": "bent_ribbons",
+      "assembly": "assembly.heat",
+      "color": [
+        0.2235,
+        0.149,
+        0.2157
+      ],
+      "links": []
+    },
+    {
+      "id": "assembly.ember",
+      "revision": 2,
+      "title": "余烬与粉化",
+      "terms": [
+        "燃烧",
+        "烧焦",
+        "碳化",
+        "炭化",
+        "焦木",
+        "charred",
+        "embers"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion",
+        "emissive"
+      ],
+      "method": "对基材叠加焦化和粉化区，发光只来自前沿内部裂纹。热区、灰层和整体效果分别检查。",
+      "check": "将强度设零核对发光黑场。完整覆盖时原本的基材分区仍可辨认。分板时逐通道检查焦化、灰层和发光都在实体上。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.char",
+        "technique.light",
+        "technique.normal",
+        "technique.palette",
+        "technique.registration",
+        "technique.rough"
+      ],
+      "bases": [
+        "wood_planks_height",
+        "grain_deflection",
+        "wood_bark_height",
+        "paper_handmade_pulp"
+      ],
+      "layers": {
+        "front": "advancing_front"
+      },
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.48,
+          0.73
+        ],
+        "metallic": 0,
+        "normal": 1.2
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "edge",
+          "source": "front.mask"
+        },
+        {
+          "name": "ash",
+          "source": "front.core"
+        },
+        {
+          "name": "fire",
+          "source": "front.fracture",
+          "multiply": "body.height",
+          "range": [
+            0.153,
+            0.535,
+            0.0,
+            1.0
+          ]
+        }
+      ],
+      "coats": [
+        {
+          "mask": "edge",
+          "basecolor": [
+            0.149,
+            0.1137,
+            0.102
+          ],
+          "roughness": 0.81,
+          "height": {
+            "source": "front.height",
+            "depth": -0.15
+          }
+        },
+        {
+          "mask": "ash",
+          "basecolor": [
+            0.343,
+            0.311,
+            0.27
+          ],
+          "roughness": 0.94
+        },
+        {
+          "mask": "fire",
+          "basecolor": [
+            0.6784,
+            0.2039,
+            0.0627
+          ],
+          "roughness": 0.53,
+          "height": {
+            "source": "fire",
+            "depth": -0.086
+          },
+          "emissive": [
+            1.0,
+            0.2627,
+            0.0196
+          ]
+        }
+      ],
+      "face_masks": {
+        "wood_planks_height": "board_face"
+      }
+    },
+    {
+      "id": "material.burnt_wood",
+      "revision": 2,
+      "title": "炭化木板",
+      "terms": [
+        "燃烧木板",
+        "焦炭木头",
+        "burnt wood",
+        "charred wood"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion",
+        "emissive"
+      ],
+      "base": "wood_planks_height",
+      "assembly": "assembly.ember",
+      "color": [
+        0.5451,
+        0.3412,
+        0.1804
+      ],
+      "links": [],
+      "overrides": {
+        "body": {
+          "plank_tiles.x_amount": 1,
+          "plank_tiles.y_amount": 9,
+          "fiber_bands.Y_Amount": 37,
+          "warped_grain.intensity": 5.0
+        }
+      }
+    },
+    {
+      "id": "assembly.frozen",
+      "revision": 1,
+      "title": "冻层内裂",
+      "terms": [
+        "冰面",
+        "冰层",
+        "冰裂",
+        "ice fracture",
+        "frozen"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion",
+        "translucency"
+      ],
+      "method": "内层模糊区与表面硬裂分别调色，透光为线性散射权重。表面高度保留浅裂痕。",
+      "check": "开关散射并对照内层明暗，检查划痕处高光变宽。单层图不含真实冰体的折射和厚度。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.depth",
+        "technique.normal",
+        "technique.palette",
+        "technique.rough",
+        "technique.sss"
+      ],
+      "bases": [
+        "buried_fractures"
+      ],
+      "layers": {},
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.08,
+          0.18
+        ],
+        "metallic": 0,
+        "normal": 1.72
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "mist",
+          "source": "body.haze"
+        },
+        {
+          "name": "split",
+          "source": "body.fracture"
+        }
+      ],
+      "coats": [
+        {
+          "mask": "mist",
+          "basecolor": [
+            0.4471,
+            0.6863,
+            0.7451
+          ],
+          "roughness": 0.28,
+          "translucency": 0.52
+        },
+        {
+          "mask": "split",
+          "basecolor": [
+            0.7529,
+            0.8745,
+            0.902
+          ],
+          "roughness": 0.47,
+          "translucency": 0.81
+        }
+      ]
+    },
+    {
+      "id": "material.ice",
+      "revision": 1,
+      "title": "裂冰表面",
+      "terms": [
+        "冰封湖面",
+        "碎裂冰面",
+        "冰川",
+        "cracked ice"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion",
+        "translucency"
+      ],
+      "base": "buried_fractures",
+      "assembly": "assembly.frozen",
+      "color": [
+        0.1333,
+        0.251,
+        0.3333
+      ],
+      "links": []
+    },
+    {
+      "id": "assembly.liquid",
+      "revision": 1,
+      "title": "局部浸没",
+      "terms": [
+        "液体表面",
+        "浸没",
+        "液面",
+        "fluid contact",
+        "liquid",
+        "immersion"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion",
+        "translucency"
+      ],
+      "method": "相对高度控制液区和接触边，液面独立调整光泽与透光。",
+      "check": "检查液区和露出区互补，关散射后水线仍应存在。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.contact",
+        "technique.normal",
+        "technique.palette",
+        "technique.rough",
+        "technique.sss"
+      ],
+      "bases": [
+        "immersion_boundary"
+      ],
+      "layers": {},
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.48,
+          0.73
+        ],
+        "metallic": 0,
+        "normal": 0.75
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "dome",
+          "source": "body.height",
+          "multiply": "body.mask"
+        },
+        {
+          "name": "fluid",
+          "source": "body.liquid"
+        },
+        {
+          "name": "contact",
+          "source": "body.rim"
+        }
+      ],
+      "coats": [
+        {
+          "mask": "dome",
+          "basecolor": [
+            0.4588,
+            0.3804,
+            0.6039
+          ],
+          "roughness": 0.29
+        },
+        {
+          "mask": "fluid",
+          "basecolor": [
+            0.8745,
+            0.8431,
+            0.7451
+          ],
+          "roughness": 0.14,
+          "translucency": 0.36
+        },
+        {
+          "mask": "contact",
+          "basecolor": [
+            0.9529,
+            0.9098,
+            0.8078
+          ],
+          "roughness": 0.09,
+          "translucency": 0.58
+        }
+      ]
+    },
+    {
+      "id": "material.partial_immersion",
+      "revision": 1,
+      "title": "浸液颗粒",
+      "terms": [
+        "液体包裹",
+        "漂浮颗粒",
+        "immersed solids",
+        "液体浸没",
+        "partially submerged"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion",
+        "translucency"
+      ],
+      "base": "immersion_boundary",
+      "assembly": "assembly.liquid",
+      "color": [
+        0.2784,
+        0.2157,
+        0.3333
+      ],
+      "links": []
+    },
+    {
+      "id": "assembly.peel",
+      "revision": 2,
+      "title": "涂层破损",
+      "terms": [
+        "涂漆金属",
+        "漆面剥落",
+        "paint chips",
+        "painted metal"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "method": "剥落后露出金属，再由内部氧化层覆盖。突起沿腐蚀边界分布，漆膜和氧化物保留非金属响应。",
+      "check": "同时检查漆膜、裸材、氧化核心三处金属度。外圈不应吞没氧化核心。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.normal",
+        "technique.oxidation",
+        "technique.palette",
+        "technique.registration",
+        "technique.rough",
+        "technique.section"
+      ],
+      "bases": [
+        "brushed_metal_anisotropy",
+        "hull_access_panels",
+        "banded_stock",
+        "recessed_lattice"
+      ],
+      "layers": {
+        "wear": "advancing_front"
+      },
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.48,
+          0.73
+        ],
+        "metallic": 0,
+        "normal": 1.2
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "chip",
+          "source": "wear.mask",
+          "range": [
+            0.76,
+            0.99,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "bubble",
+          "source": "wear.rim",
+          "multiply": "wear.fracture"
+        },
+        {
+          "name": "oxide",
+          "source": "wear.core"
+        }
+      ],
+      "coats": [
+        {
+          "mask": "chip",
+          "basecolor": [
+            0.651,
+            0.6314,
+            0.5961
+          ],
+          "roughness": 0.37,
+          "height": {
+            "source": "wear.mask",
+            "depth": -0.038
+          },
+          "metallic": 1
+        },
+        {
+          "mask": "bubble",
+          "basecolor": [
+            0.6,
+            0.3882,
+            0.2667
+          ],
+          "roughness": 0.55,
+          "height": {
+            "source": "bubble",
+            "depth": 0.047
+          }
+        },
+        {
+          "mask": "oxide",
+          "basecolor": [
+            0.502,
+            0.2706,
+            0.1569
+          ],
+          "roughness": 0.86,
+          "height": {
+            "source": "wear.core",
+            "depth": -0.057
+          },
+          "metallic": 0
+        }
+      ],
+      "face_masks": {
+        "hull_access_panels": "panel_face"
+      }
+    },
+    {
+      "id": "material.chipped_enamel",
+      "revision": 2,
+      "title": "掉漆钢板",
+      "terms": [
+        "锈蚀漆面",
+        "旧漆金属",
+        "peeling paint"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "hull_access_panels",
+      "assembly": "assembly.peel",
+      "color": [
+        0.149,
+        0.349,
+        0.3451
+      ],
+      "links": [],
+      "overrides": {
+        "body": {
+          "hull_plates.amount_x": 4,
+          "hull_plates.amount_y": 5,
+          "hull_plates.interstice_thickness": 0.025
+        },
+        "wear": {
+          "cells_4_7.scale": 27,
+          "range_3.levelinlow": 0.411,
+          "spread.scale": 7,
+          "range_4.levelinhigh": 0.524
+        }
+      }
+    },
+    {
+      "id": "assembly.etched",
+      "revision": 1,
+      "title": "分区旧化",
+      "terms": [
+        "浮雕做旧",
+        "antique metal",
+        "铜绿",
+        "包浆",
+        "patina",
+        "patinated metal"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "method": "表面斑驳降低金属度和光泽，独立凸饰磨亮后露出金属。",
+      "check": "观察装饰与底板交界。氧化覆盖不能继续呈现纯金属响应。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.hierarchy",
+        "technique.normal",
+        "technique.oxidation",
+        "technique.palette",
+        "technique.rough"
+      ],
+      "bases": [
+        "pressed_borders",
+        "recessed_lattice"
+      ],
+      "layers": {
+        "dirt": "metal_rust_patina_mask"
+      },
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.34,
+          0.49
+        ],
+        "metallic": 1,
+        "normal": 1.2
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "patina",
+          "source": "dirt.rust_mask"
+        },
+        {
+          "name": "edge",
+          "source": "body.mask"
+        }
+      ],
+      "coats": [
+        {
+          "mask": "patina",
+          "basecolor": [
+            0.2471,
+            0.3176,
+            0.2588
+          ],
+          "roughness": 0.78,
+          "height": {
+            "source": "dirt.rust_height",
+            "depth": -0.045
+          },
+          "metallic": 0
+        },
+        {
+          "mask": "edge",
+          "basecolor": [
+            0.7843,
+            0.5882,
+            0.3176
+          ],
+          "roughness": 0.32,
+          "metallic": 1
+        }
+      ]
+    },
+    {
+      "id": "material.relief_alloy",
+      "revision": 1,
+      "title": "旧化浮雕合金",
+      "terms": [
+        "古铜浮雕",
+        "氧化装饰金属",
+        "tarnished metal",
+        "bronze relief",
+        "aged bronze",
+        "bronze",
+        "青铜",
+        "古铜",
+        "铜饰"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "pressed_borders",
+      "assembly": "assembly.etched",
+      "color": [
+        0.6118,
+        0.4549,
+        0.2431
+      ],
+      "links": []
+    },
+    {
+      "id": "assembly.inserts",
+      "revision": 2,
+      "title": "面板嵌条",
+      "terms": [
+        "机械面板",
+        "科幻",
+        "指示条",
+        "sci-fi",
+        "panel inserts"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion",
+        "emissive"
+      ],
+      "method": "用凹槽遮罩设置密封条，嵌件改为独立非金属发光表面。",
+      "check": "切换单元数量检查发光不跨接缝。核对底板、密封条和嵌件的金属度。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.hierarchy",
+        "technique.light",
+        "technique.normal",
+        "technique.palette",
+        "technique.registration",
+        "technique.rough"
+      ],
+      "bases": [
+        "recessed_lattice"
+      ],
+      "layers": {},
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.29,
+          0.49
+        ],
+        "metallic": 1,
+        "normal": 1.2
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "gasket",
+          "source": "body.seam"
+        },
+        {
+          "name": "strip",
+          "source": "body.mask"
+        }
+      ],
+      "coats": [
+        {
+          "mask": "gasket",
+          "basecolor": [
+            0.098,
+            0.098,
+            0.1098
+          ],
+          "roughness": 0.86,
+          "metallic": 0
+        },
+        {
+          "mask": "strip",
+          "basecolor": [
+            0.2863,
+            0.5059,
+            0.5412
+          ],
+          "roughness": 0.24,
+          "metallic": 0,
+          "emissive": [
+            0.0392,
+            0.3216,
+            0.3686
+          ]
+        }
+      ]
+    },
+    {
+      "id": "material.control_plate",
+      "revision": 1,
+      "title": "科幻面板",
+      "terms": [
+        "机械舱板",
+        "发光面板",
+        "sci-fi panel"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion",
+        "emissive"
+      ],
+      "base": "recessed_lattice",
+      "assembly": "assembly.inserts",
+      "color": [
+        0.3765,
+        0.4078,
+        0.4706
+      ],
+      "links": []
+    },
+    {
+      "id": "assembly.band_coat",
+      "revision": 1,
+      "title": "分带涂装",
+      "terms": [
+        "金属饰条",
+        "彩色涂层",
+        "trim paint"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "method": "按截面高度选取色带，分隔槽保持独立粗糙度。",
+      "check": "以窄条裁切并沿长轴重复，检查沟槽和色带对齐。",
+      "links": [
+        "pbr_height_to_ao_curvature",
+        "technique.normal",
+        "technique.palette",
+        "technique.profile",
+        "technique.rough"
+      ],
+      "bases": [
+        "banded_stock"
+      ],
+      "layers": {},
+      "defaults": {
+        "color": [
+          0.5137,
+          0.4627,
+          0.4157
+        ],
+        "roughness": [
+          0.28,
+          0.54
+        ],
+        "metallic": 1,
+        "normal": 1.2
+      },
+      "wiring": {},
+      "signals": [
+        {
+          "name": "trim",
+          "source": "body.grain",
+          "range": [
+            0.52,
+            0.6,
+            0,
+            1
+          ]
+        },
+        {
+          "name": "gap",
+          "source": "body.seam"
+        }
+      ],
+      "coats": [
+        {
+          "mask": "trim",
+          "basecolor": [
+            0.8784,
+            0.5686,
+            0.1373
+          ],
+          "roughness": 0.51,
+          "metallic": 0
+        },
+        {
+          "mask": "gap",
+          "basecolor": [
+            0.1569,
+            0.1451,
+            0.1686
+          ],
+          "roughness": 0.8,
+          "metallic": 0
+        }
+      ]
+    },
+    {
+      "id": "material.color_trim",
+      "revision": 1,
+      "title": "风格化金属饰条",
+      "terms": [
+        "风格化金属",
+        "金属边条",
+        "stylized metal"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "banded_stock",
+      "assembly": "assembly.band_coat",
+      "color": [
+        0.4,
+        0.4078,
+        0.4588
+      ],
+      "links": []
+    },
+    {
+      "id": "material.knots",
+      "revision": 1,
+      "title": "绕结木纹",
+      "terms": [
+        "木结纹理",
+        "knotted timber",
+        "木节",
+        "木结",
+        "knot",
+        "wood knot",
+        "节疤",
+        "木疤",
+        "knotty wood"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "grain_deflection",
+      "assembly": "assembly.surface",
+      "color": [
+        0.5922,
+        0.3882,
+        0.2588
+      ],
+      "links": []
+    },
+    {
+      "id": "material.glazed",
+      "revision": 1,
+      "title": "釉面砖",
+      "terms": [
+        "陶瓷釉面",
+        "釉面瓷砖",
+        "glazed tile",
+        "ceramic glaze",
+        "glazed ceramic"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "pooled_finish",
+      "assembly": "assembly.surface",
+      "color": [
+        0.2824,
+        0.4824,
+        0.4824
+      ],
+      "links": []
+    },
+    {
+      "id": "material.roof",
+      "revision": 1,
+      "title": "搭接筒瓦",
+      "terms": [
+        "瓦片",
+        "中式瓦",
+        "屋面筒瓦",
+        "roof tiles"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "fluted_courses",
+      "assembly": "assembly.surface",
+      "color": [
+        0.3333,
+        0.3412,
+        0.3961
+      ],
+      "links": []
+    },
+    {
+      "id": "material.film",
+      "revision": 1,
+      "title": "压褶纸",
+      "terms": [
+        "纸张褶皱",
+        "折痕纸",
+        "folded paper",
+        "纸张",
+        "creased paper",
+        "crumpled paper"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "creased_film",
+      "assembly": "assembly.surface",
+      "color": [
+        0.7843,
+        0.749,
+        0.6196
+      ],
+      "links": []
+    },
+    {
+      "id": "material.scarp",
+      "revision": 1,
+      "title": "断层岩石",
+      "terms": [
+        "山崖",
+        "岩壁",
+        "rock cliff"
+      ],
+      "channels": [
+        "basecolor",
+        "roughness",
+        "metallic",
+        "height",
+        "normal",
+        "ambientocclusion"
+      ],
+      "base": "split_terraces",
+      "assembly": "assembly.surface",
+      "color": [
+        0.4314,
+        0.3961,
+        0.3608
+      ],
+      "links": []
+    },
+    {
+      "id": "technique.decal",
+      "revision": 1,
+      "title": "局部贴花与显现顺序",
+      "terms": [
+        "贴花",
+        "不透明度",
+        "环形扩散",
+        "decal",
+        "reveal mask",
+        "opacity falloff"
+      ],
+      "channels": [
+        "opacity",
+        "mask",
+        "height",
+        "emissive"
+      ],
+      "method": "先定义有限区域，把沟底、外缘和背景分开。以白色表示贴花可见，未覆盖处保留原表面。另用独立的标量场与进度比较，得到分时显现的遮罩，最后乘入覆盖率。",
+      "check": "在深浅两种背景上检查四边是否露出矩形。发光也要受可见区约束。高度和遮罩按线性数据读取，通道打包时核对解包顺序。环形进度场有跳变处，模糊应施加到比较结果上。",
+      "links": [
+        "technique.mask",
+        "technique.phase",
+        "technique.light"
+      ],
+      "nodes": [],
+      "ports": []
+    },
+    {
+      "id": "diagnostic.repetition",
+      "revision": 1,
+      "title": "重复轮廓、串纹与装饰越界",
+      "terms": [
+        "串纹",
+        "串板",
+        "木纹像指纹",
+        "等高线",
+        "图案雷同",
+        "纹理重复",
+        "跨缝",
+        "穿帮",
+        "重复轮廓",
+        "换色不换形",
+        "repeating patterns",
+        "identical silhouettes",
+        "texture bleeding",
+        "fingerprint wood grain"
+      ],
+      "channels": [
+        "basecolor",
+        "height",
+        "roughness",
+        "emissive",
+        "mask"
+      ],
+      "method": "固定尺寸，先比未打光颜色与高度，再比粗细两级纹理。关闭装饰层，判断重复来自基底、独立叠层还是固定采样坐标。独立变体调整主形与采样位置，同一对象的干湿或开合状态则保留坐标。",
+      "check": "检查面内方向、边界两侧与缩略图。若跨缝连续，先按分区偏移取样，再用真实边界裁切覆盖层。改变分块数，逐通道复查。相关性高只提示复核，共用照明或同一基底也会产生相似图像。",
+      "links": [
+        "technique.registration",
+        "technique.hierarchy",
+        "technique.fibers",
+        "technique.obstacle",
+        "technique.seam"
       ]
     }
   ]

@@ -59,6 +59,53 @@ def test_exclusion_and_filter():
     assert index().search("NOTHING_IDENTIFIABLE")["total"] == 0
 
 
+@pytest.mark.parametrize(
+    "query,channel",
+    [
+        ("科幻面板不要发光", "emissive"),
+        ("炭化木板不加自发光", "emissive"),
+        ("sci-fi panels without emission", "emissive"),
+        ("sci-fi panels without emissive", "emissive"),
+        ("熔岩不用发光", "emissive"),
+        ("裂冰表面不要透光", "translucency"),
+        ("浸液颗粒不带半透明", "translucency"),
+        ("cracked ice without SSS", "translucency"),
+        ("cracked ice without translucency", "translucency"),
+    ],
+)
+def test_exclusions_check_output_channels(query, channel):
+    kb = index()
+    found = kb.search(query, limit=12)
+    assert found["excluded"] and not found["missing_signals"]
+    assert found["retrieval"] == {"mode": "keyword", "reason": "constraint"}
+    assert all(channel not in kb.rows[r["id"]]["channels"] for r in found["results"])
+    assert not kb.search(query, channel=channel)["total"]
+
+
+def test_excluded_emission_keeps_plain_panel_and_distinguishes_bloom():
+    kb = index()
+    plain = kb.search("科幻面板不要发光")
+    assert "hull_access_panels" in {r["id"] for r in plain["results"]}
+    no_bloom = kb.search("科幻面板不要光晕")
+    assert "material.control_plate" in {r["id"] for r in no_bloom["results"]}
+    assert not kb.search("科幻面板不要光晕", channel="glow")["total"]
+
+
+@pytest.mark.parametrize(
+    "query,expected",
+    [
+        ("no emissive", "diagnostic.emission"),
+        ("没有自发光", "diagnostic.emission"),
+        ("没有半透明效果", "diagnostic.sss"),
+        ("no translucency", "diagnostic.sss"),
+    ],
+)
+def test_missing_optional_channels_are_diagnoses(query, expected):
+    found = index().search(query)
+    assert found["missing_signals"] and not found["excluded"]
+    assert found["results"][0]["id"] == expected
+
+
 def test_catalog_changes_invalidate_both_indexes(tmp_path, monkeypatch):
     from sd_mcp_server.knowledge import index as catalog
     from sd_mcp_server.recipes import library

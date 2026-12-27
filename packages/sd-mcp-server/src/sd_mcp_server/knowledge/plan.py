@@ -9,7 +9,7 @@ from typing import Any
 from ..recipes.compose import compose_recipes
 from ..recipes.library import prepare_recipe
 from .hints import attach
-from .index import index
+from .index import COAT_CHANNELS, index
 
 
 class Surface:
@@ -139,10 +139,15 @@ class Surface:
                 weight = strength
                 channel = "basecolor" if key == "darken" else key
                 prefix = f"coat_{i}_{channel}"
+                if channel in COAT_CHANNELS and channel not in outputs:
+                    # Keep uncoated pixels black, including when strength is zero.
+                    zero = [0.0] * 3 if channel == "emissive" else 0.0
+                    outputs[channel] = self.constant("base_" + channel, zero)
                 if key == "height":
                     foreground = pins[value["source"]]
                     weight *= abs(value["depth"])
-                    mode = 2 if value["depth"] < 0 else 1
+                    if value.get("mode") != "replace":
+                        mode = 2 if value["depth"] < 0 else 1
                     requirements[name].append("normal")
                 else:
                     if key == "darken":
@@ -277,21 +282,37 @@ def plan_material(
     ):
         raise ValueError(f"Key recipe overrides by {list(aliases)}.")
     links = assembly["wiring"]
+    # A preset can specialize a shared recipe. Keep caller overrides local and
+    # never transfer substrate-specific controls to a different recipe.
+    effective = {
+        alias: {**values, **overrides.get(alias, {})}
+        for alias, values in item.get("overrides", {}).items()
+        if alias != "body" or body == item.get("base")
+    }
+    effective = {**overrides, **effective}
     if assembly["layers"]:
         parts = [
-            {"recipe_id": rid, "alias": k, "overrides": overrides.get(k, {})}
+            {"recipe_id": rid, "alias": k, "overrides": effective.get(k, {})}
             for k, rid in aliases.items()
         ]
         built = compose_recipes(parts, links, False)
         dsl, pins = built["batch_dsl"], built["outputs"]
     else:
-        recipe = prepare_recipe(body, overrides.get("body", {}))
+        recipe = prepare_recipe(body, effective.get("body", {}))
         dsl = recipe["batch_dsl"]
         pins = {"body." + k: v for k, v in recipe["outputs"].items()}
     dsl.update(frame={"title": item["title"]}, undo_label="MCP: " + id)
     graph = Surface(dsl)
     outputs = graph.substrate(pins, kb.rows["technique.palette"], graph_color, defaults)
     masks = graph.signals(assembly["signals"], pins)
+    # Apply the boundary last, after warping and thresholding. Clip each final
+    # coat once, including local displacement, finish and emission.
+    face = assembly.get("face_masks", {}).get(body)
+    if face:
+        for name in dict.fromkeys(coat["mask"] for coat in assembly["coats"]):
+            masks[name] = pins[name] = graph.blend(
+                "clip_" + name, masks[name], pins["body." + face], mode=3
+            )
     required = graph.cover(outputs, pins, assembly["coats"], strength)
     is_metal = bool(defaults["metallic"]) or any(
         "metallic" in c for c in assembly["coats"]
@@ -349,7 +370,7 @@ def plan_material(
             "graph_rgb": graph_color,
             "strength": strength,
             "normal_y": normal_y,
-            "overrides": overrides,
+            "overrides": effective,
         },
         "review_pages": ["overview", "normal"] + (["metallic"] if is_metal else []),
         "offline_note": "Requires online catalog and graph preflight. No writes or render performed.",
@@ -357,6 +378,15 @@ def plan_material(
     }
     if "ambientocclusion" in outputs:
         report["review_pages"].append("ao")
+    if "translucency" in outputs:
+        report["review_pages"].append("sss")
+        report["limitations"].append(
+            "Scalar translucency mask only. Enable SSS and check the scattering scale."
+        )
+    if "emissive" in outputs:
+        report["limitations"].append(
+            "Bind RGB emissive separately. Check emission with bloom disabled."
+        )
     if not assembly["coats"] and strength != 1:
         report["warnings"] = [
             "Strength ignored on a substrate without a coverage layer."

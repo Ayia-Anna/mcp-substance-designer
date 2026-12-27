@@ -10,11 +10,18 @@ from copy import deepcopy
 from functools import lru_cache
 from graphlib import TopologicalSorter
 
-from ..recipes.library import _resolve_recipes_file, load_recipe_catalog, recipe_detail
+from ..protocol import BridgeRPCError
+from ..recipes.library import (
+    _resolve_recipes_file,
+    apply_overrides,
+    load_recipe_catalog,
+    recipe_detail,
+)
 
 DATA = _resolve_recipes_file().with_name("materials.json")
 KINDS = {"technique", "recipe", "assembly", "material", "diagnostic"}
 PBR = {"basecolor", "height", "normal", "roughness", "metallic", "ambientocclusion"}
+COAT_CHANNELS = {"emissive": "technique.light", "translucency": "technique.sss"}
 
 
 def _number(value: object, low: float = 0, high: float = 1) -> bool:
@@ -51,6 +58,16 @@ def _validate_assembly(row: dict, recipes: dict) -> None:
     common = set.intersection(*(set(recipes[base]["outputs"]) for base in row["bases"]))
     if "height" not in common:
         raise ValueError(f"Missing body height: {key}")
+    boundaries = row.get("face_masks", {})
+    if not isinstance(boundaries, dict):
+        raise ValueError(f"Invalid coating boundaries: {key}")
+    for base, role in boundaries.items():
+        if (
+            base not in row["bases"]
+            or not isinstance(role, str)
+            or role not in recipes[base]["outputs"]
+        ):
+            raise ValueError(f"Invalid coating boundary: {key}/{base}")
     available = {"body." + p for p in common}
     targets = set()
     for alias, recipe_id in row["layers"].items():
@@ -103,28 +120,45 @@ def _validate_assembly(row: dict, recipes: dict) -> None:
             raise ValueError(f"Invalid mask source or transform: {key}/{name}")
         signals.add(name)
         available.add(name)
-    if bool(row["layers"]) != bool(row["coats"]):
+    # A coverage signal may be supplied by a substrate port, without a second recipe.
+    if (row["layers"] and not row["coats"]) or bool(signals) != bool(row["coats"]):
         raise ValueError(f"Missing layer or coverage: {key}")
+    extra = {k for coat in row["coats"] for k in COAT_CHANNELS if k in coat}
+    if set(row["channels"]) != PBR | extra or any(
+        COAT_CHANNELS[k] not in row["links"] for k in extra
+    ):
+        raise ValueError(f"Incomplete coverage channels: {key}")
     for coat in row["coats"]:
         if (
             coat["mask"] not in signals
             or len(coat) < 2
             or coat.keys()
             - {"mask", "height", "basecolor", "darken", "metallic", "roughness"}
+            - COAT_CHANNELS.keys()
+            or ("emissive" in coat and not _vector(coat["emissive"], 3))
             or (
                 "basecolor" in coat
                 and ("darken" in coat or not _vector(coat["basecolor"], 3))
             )
             or any(
                 not _number(coat[k])
-                for k in ("darken", "metallic", "roughness")
+                for k in ("darken", "metallic", "roughness", "translucency")
                 if k in coat
             )
         ):
             raise ValueError(f"Invalid material coverage: {key}")
         if "height" in coat:
             height = coat["height"]
-            if height["source"] not in available or not _number(height["depth"], -1, 1):
+            if (
+                not isinstance(height, dict)
+                or height.keys() - {"source", "mode", "depth"}
+                or not isinstance(height.get("source"), str)
+                or height["source"] not in available
+                or height.get("mode", "add") not in ("add", "replace")
+                or not _number(
+                    height.get("depth"), 0 if height.get("mode") == "replace" else -1, 1
+                )
+            ):
                 raise ValueError(f"Invalid local relief: {key}")
 
 
@@ -173,6 +207,27 @@ def matches(q, term):
 NEGATION = (
     r"(?:不要|不带|不用|不加|去掉|排除|没有|无(?!缝)|不含|\bwithout\s+|\bno\s+)\s*"
 )
+# Output constraints are independent of the search terms on individual presets.
+# Bloom can be turned off without removing the light source.
+SIGNAL_CHANNELS = {
+    "emissive": "emissive",
+    "emission": "emissive",
+    "自发光": "emissive",
+    "发光": "emissive",
+    "glow": "glow",
+    "bloom": "glow",
+    "光晕": "glow",
+    "辉光": "glow",
+    "translucency": "translucency",
+    "translucent": "translucency",
+    "sss": "translucency",
+    "subsurface": "translucency",
+    "subsurface scattering": "translucency",
+    "半透明": "translucency",
+    "透光": "translucency",
+    "次表面": "translucency",
+    "次表面散射": "translucency",
+}
 
 
 class Index:
@@ -203,7 +258,24 @@ class Index:
                     )
                 ):
                     raise ValueError(f"Invalid material preset: {key}")
-                if not parent["layers"]:
+                parts = {"body": row["base"], **parent["layers"]}
+                overrides = row.get("overrides", {})
+                if not isinstance(overrides, dict):
+                    raise ValueError(f"Invalid preset overrides: {key}")
+                for alias, controls in overrides.items():
+                    if (
+                        alias not in parts
+                        or not isinstance(controls, dict)
+                        or not all(isinstance(k, str) for k in controls)
+                    ):
+                        raise ValueError(f"Invalid preset part: {key}/{alias}")
+                    try:
+                        apply_overrides(deepcopy(recipes[parts[alias]]), controls)
+                    except BridgeRPCError as exc:
+                        raise ValueError(
+                            f"Invalid preset controls: {key}/{alias}"
+                        ) from exc
+                if not parent["coats"]:
                     base_terms[row["base"]].extend(row["terms"])
         self.edges = {}
         for key, recipe in recipes.items():
@@ -236,7 +308,9 @@ class Index:
                 row.get("method") and row.get("check")
             ):
                 raise ValueError(f"Missing guidance: {key}")
-            if kind in ("assembly", "material") and set(row["channels"]) != PBR:
+            if kind == "material" and set(row["channels"]) != set(
+                entries[row["assembly"]]["channels"]
+            ):
                 raise ValueError(f"Incomplete output contract: {key}")
             self.edges[key] = references(row)
             for target in self.edges[key]:
@@ -250,7 +324,7 @@ class Index:
                 self.specific[key] = row["terms"].copy()
                 row["category"] = recipes[row["base"]]["category"]
                 row["terms"].extend(
-                    entries[row["assembly"]]["terms"] if parent["layers"] else []
+                    entries[row["assembly"]]["terms"] if parent["coats"] else []
                 )
                 row["terms"].extend(recipes[row["base"]]["aliases"])
                 row["terms"].extend(base_terms[row["base"]])
@@ -259,7 +333,9 @@ class Index:
             }
         tuple(TopologicalSorter(self.edges).static_order())
         # Remove only a known excluded concept, never the rest of an unspaced query.
-        vocabulary = sorted(set.union(*self.terms.values()), key=lambda t: (-len(t), t))
+        vocabulary = sorted(
+            set(SIGNAL_CHANNELS).union(*self.terms.values()), key=lambda t: (-len(t), t)
+        )
         self.exclude = re.compile(
             NEGATION
             + "("
@@ -319,11 +395,13 @@ class Index:
             return " "
 
         positive = self.exclude.sub(classify, q)
+        blocked = {SIGNAL_CHANNELS[t] for t in exclusions if t in SIGNAL_CHANNELS}
         hits = []
         eligible = set()
         for key, row in self.rows.items():
             if (
-                kind
+                not blocked.isdisjoint(row["channels"])
+                or kind
                 and row["kind"] != kind
                 or channel
                 and channel.lower() not in row["channels"]
@@ -340,6 +418,10 @@ class Index:
                 for t in terms
                 if matches(q if diagnostic and symptoms else positive, t)
             }
+            if diagnostic and symptoms:
+                matched.update(
+                    t for t in symptoms if SIGNAL_CHANNELS.get(t) in row["channels"]
+                )
             if q and not matched:
                 eligible.add(key)
                 continue
@@ -351,7 +433,7 @@ class Index:
             if q and row["kind"] == "material":
                 parent = self.rows[row["assembly"]]
                 # Do not promote optional treatments on the strength of a base alone.
-                if parent["layers"] and not (
+                if parent["coats"] and not (
                     q == key
                     or matches(positive, row["title"])
                     or any(matches(positive, normalize(t)) for t in parent["terms"])

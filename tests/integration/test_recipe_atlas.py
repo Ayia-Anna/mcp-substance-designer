@@ -1,4 +1,4 @@
-"""Opt-in native preview of grayscale library-node recipes, independent of Designer UI."""
+"""Opt-in native preview of grayscale recipes, independent of Designer UI."""
 
 import json
 import os
@@ -17,7 +17,8 @@ def render(designer, work):
     recipes = [
         r
         for r in json.loads(catalog.read_text(encoding="utf8"))["recipes"]
-        if all(n["type"].startswith("library://builtin/") for n in r["batch_dsl"]["nodes"])
+        if not {"normal", "basecolor"}.intersection(r["outputs"])
+        and not any(port.get("required") for port in r.get("inputs", {}).values())
     ]
     _package(recipes, designer / "resources/packages", work / "atlas.sbs")
     sat = SATBackend(allowed_roots=[work], sat_dir=designer)
@@ -29,7 +30,7 @@ def render(designer, work):
 @pytest.mark.skipif(not os.getenv("SD_MCP_TEST_DESIGNER_DIR"), reason="Designer CLI fixture not configured")
 def test_native_recipe_outputs(tmp_path):
     recipes = render(Path(os.environ["SD_MCP_TEST_DESIGNER_DIR"]), tmp_path)
-    assert len(recipes) >= 20
+    assert len(recipes) >= 50
     for recipe in recipes:
         for port in recipe["outputs"]:
             path = tmp_path / "default" / f"atlas_{recipe['id']}_{port}.png"
@@ -38,6 +39,69 @@ def test_native_recipe_outputs(tmp_path):
                 assert image.mode in {"L", "I;16"}, path.name
                 pixels = image.point(lambda v: v / 256).convert("L") if image.mode == "I;16" else image
                 assert ImageStat.Stat(pixels).stddev[0] > 1.0, path.name
+
+
+@pytest.mark.skipif(not os.getenv("SD_MCP_TEST_DESIGNER_DIR"), reason="Designer CLI fixture not configured")
+def test_surface_registration_and_variation(tmp_path):
+    import numpy as np
+    from sd_mcp_server.knowledge.plan import plan_material
+    from sd_mcp_server.recipes.library import recipe_detail
+
+    graphs = []
+    pairs = [("knots", "painted_wood"), ("glazed", "painted_tile"), ("scarp", "painted_rock")]
+    for pair in pairs:
+        for key in pair:
+            plan = plan_material("material." + key)
+            graphs.append(dict(id=key, batch_dsl=plan["build_args"], outputs={"height": plan["outputs"]["height"]}))
+    wood = "wood_planks_height"
+    ports = recipe_detail(wood)["outputs"]
+    for name in ("pen_grain", "ember"):
+        plan = plan_material("assembly." + name, base=wood)
+        outputs = {"face": "r1_" + ports["board_face"], **plan["masks"]}
+        graphs.append(dict(id=name, batch_dsl=plan["build_args"], outputs=outputs))
+    for strength in (0, 1):
+        plan = plan_material("material.chipped_enamel", strength=strength)
+        graphs.append(dict(
+            id=f"paint{strength}", batch_dsl=plan["build_args"],
+            outputs={"height": plan["outputs"]["height"], "bubble": plan["masks"]["bubble"]},
+        ))
+    for x, y in ((4, 7), (9, 5)):
+        plan = plan_material("material.control_plate", overrides={"body": {
+            "partitions.x_amount": x, "partitions.y_amount": y,
+        }})
+        graphs.append(dict(id=f"panels{x}", batch_dsl=plan["build_args"], outputs=plan["masks"]))
+
+    designer = Path(os.environ["SD_MCP_TEST_DESIGNER_DIR"])
+    _package(graphs, designer / "resources/packages", tmp_path / "atlas.sbs")
+    sat = SATBackend(allowed_roots=[tmp_path], sat_dir=designer)
+    cooked = sat.cook_sbs_to_sbsar(sbs_path="atlas.sbs", output_dir=".")
+    sat.render_sbsar_variants(sbsar_path=cooked["output_sbsar"], output_dir=".", output_size_log2=8)
+
+    def read(name, role):
+        with Image.open(tmp_path / "default" / f"atlas_{name}_{role}.png") as im:
+            return np.asarray(im, dtype=float) / (65535 if im.mode.startswith("I") else 255)
+
+    for first, second in pairs:
+        heights = [read(name, "height").ravel() for name in (first, second)]
+        assert abs(np.corrcoef(*heights)[0, 1]) < 0.9, (first, second)
+    relief = read("paint1", "height")
+    delta = relief - read("paint0", "height")
+    assert relief.max() < 0.99
+    assert delta.min() < -0.01 and delta[read("paint1", "bubble") > 0.1].max() > 0.005
+    for name, roles in (("pen_grain", ["light", "line"]), ("ember", ["edge", "ash", "fire"])):
+        joints = read(name, "face") == 0
+        assert 0.01 < joints.mean() < 0.2
+        for role in roles:
+            field = read(name, role)
+            assert field.max() > 0.1 and field[joints].max() == 0, role
+    for x, y in ((4, 7), (9, 5)):
+        strip = read(f"panels{x}", "strip") > 0.5
+        assert not (strip & (read(f"panels{x}", "gasket") > 0.5)).any()
+        # Every panel has two interior light bars, including at non-default counts.
+        for row in np.array_split(strip, y):
+            for cell in np.array_split(row, x, axis=1):
+                occupied = cell.any(axis=0)
+                assert np.count_nonzero(np.diff(occupied)) == 4
 
 
 @pytest.mark.skipif(not os.getenv("SD_MCP_TEST_PACKAGES"), reason="Designer library not configured")

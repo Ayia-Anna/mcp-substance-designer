@@ -40,6 +40,7 @@ def review(report, expected=()):
     for page, channel, diagnosis in [
         ("anisotropy", "anisotropylevel", "anisotropy"),
         ("sss", "translucency", "sss"),
+        ("emissive", "emissive", "emission"),
         ("metallic", "metallic", "metal"),
         ("normal", "normal", "normal"),
     ]:

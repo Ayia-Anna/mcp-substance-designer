@@ -5,7 +5,7 @@ from typing import Any, Optional
 
 from .protocol import BridgeRPCError, ErrorCode
 from .sd_env import SDEnv
-from .sdk_errors import SDK_ERRORS
+from .sdk_errors import SDK_ERRORS, APIException
 
 MAX_OUTPUT_RESOLUTION = 4096
 
@@ -268,6 +268,8 @@ class SDValueCodec:
         type_cls = type(sd_type).__name__ if sd_type is not None else ""
 
         try:
+            if type_cls == "SDTypeEnum":
+                return self._convert_enum(sd_type, type_id, value)
             if type_cls == "SDTypeArray":
                 item_type = sd_type.getItemType()
                 item_cls = type(item_type).__name__
@@ -285,6 +287,36 @@ class SDValueCodec:
                 "TYPE_CONVERSION_ERROR",
                 f"Failed to convert value {value!r} for property type '{type_id or type_cls}': {exc}",
             ) from exc
+
+    @staticmethod
+    def _convert_enum(sd_type: Any, type_id: str, value: Any) -> Any:
+        from sd.api.sdapiobject import SDApiError
+        from sd.api.sdvalueenum import SDValueEnum
+        from sd.api.sdvalueint import SDValueInt
+
+        if not isinstance(value, str) and type(value) is not int:
+            raise ValueError("Expected enum ID or integer")
+        by_id = isinstance(value, str)
+        factory = SDValueEnum.sFromValueId if by_id else SDValueEnum.sFromValue
+        try:
+            result = factory(type_id, value)
+            if result is not None:
+                return result
+        except APIException as exc:
+            if exc.mErrorCode != SDApiError.ItemNotFound:
+                raise
+
+        # Instance dropdowns may exist only on this property. Their integer
+        # values can have gaps, so never use an index or an unchecked integer.
+        for member in sd_type.getEnumerators() or ():
+            if by_id and member.getId() != value:
+                continue
+            candidate = member.getDefaultValue()
+            if isinstance(candidate, (SDValueInt, SDValueEnum)):
+                raw = candidate.get()
+                if type(raw) is int and (by_id or raw == value):
+                    return candidate
+        raise ValueError(f"Unknown enum member {value!r} for {type_id!r}")
 
     def _convert_real_sd_value(self, type_id: str, type_cls: str, value: Any) -> Any:
         from sd.api import sdbasetypes
@@ -314,15 +346,6 @@ class SDValueCodec:
             if isinstance(value, int) and value in (0, 1):
                 return SDValueBool.sNew(bool(value))
             raise ValueError("Expected bool or 0/1")
-
-        if type_cls == "SDTypeEnum":
-            from sd.api.sdvalueenum import SDValueEnum
-
-            if isinstance(value, str):
-                return SDValueEnum.sFromValueId(type_id, value)
-            if type(value) is not int:
-                raise ValueError("Expected enum ID or integer")
-            return SDValueEnum.sFromValue(type_id, value)
 
         if tid in ("int", "int32") or type_cls == "SDTypeInt":
             if isinstance(value, bool) or not isinstance(value, int):

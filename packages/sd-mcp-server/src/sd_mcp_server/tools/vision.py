@@ -369,7 +369,9 @@ def register_vision_tools(
         controls: Optional[dict[str, Any]] = None,
         displacement: float = _DEFAULT_DISPLACEMENT,
         instance_id: Optional[str] = None,
-        expected_effects: Optional[list[Literal["metallic","anisotropy","sss","normal"]]] = None,
+        expected_effects: Optional[
+            list[Literal["metallic", "anisotropy", "sss", "normal", "emissive"]]
+        ] = None,
     ) -> CallToolResult:
         """Plan LookDev pages without rendering. Pass expected_effects only for intended effects to diagnose missing inputs. Quick skips numeric exports. Requires bridge 0.5.0."""
 

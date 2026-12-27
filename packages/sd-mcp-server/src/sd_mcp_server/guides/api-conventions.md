@@ -1,4 +1,4 @@
-<!-- Generated from knowledge/ (digest: 36994da3377a) by scripts/sync_knowledge.py. Do not edit directly. -->
+<!-- Generated from knowledge/ (digest: b0a5354bf4be) by scripts/sync_knowledge.py. Do not edit directly. -->
 
 # Substance 3D Designer MCP & API Conventions
 

@@ -394,7 +394,12 @@ async def test_material_recipes_list_get_and_compile_cleanly(tmp_path: Path) -> 
     assert list_recipes(query="金属磨损")[0]["id"] == "metal_edge_wear_mask"
     assert list_recipes(query="LOW poly")[0]["id"] == "facet_crystal_planes"
     # Filter by category, difficulty, and query
-    assert len(list_recipes(category="masonry")) == 3
+    masonry = list_recipes(category="masonry")
+    assert len(masonry) == categories["masonry"]
+    assert all(row["category"] == "masonry" for row in masonry)
+    assert {"brick_wall_height", "stone_wall_blocks_height", "cobblestone_paving_height"} <= {
+        row["id"] for row in masonry
+    }
     assert len(list_recipes(category="wall")) == 3
     assert len(list_recipes(difficulty="advanced")) >= 1
     assert len(list_recipes(query="curvature")) >= 1
@@ -468,8 +473,10 @@ async def test_material_recipes_list_get_and_compile_cleanly(tmp_path: Path) -> 
         matches = _parse_text(await mcp.call_tool("sd_list_recipes", {"query": "蜂窝"}))
         assert matches["recipes"][0]["id"] == "hex_energy_shield"
         listed = _parse_text(await mcp.call_tool("sd_list_recipes", {"category": "wood"}))
-        assert listed["count"] == 2
-        assert {r["id"] for r in listed["recipes"]} == {"wood_planks_height", "wood_bark_height"}
+        assert listed["count"] == categories["wood"]
+        assert {r["id"] for r in listed["recipes"]} == {
+            r["id"] for r in all_recipes if r["category"] == "wood"
+        }
         assert listed["categories"]["wall"] == 3
 
         wall_listed = _parse_text(await mcp.call_tool("sd_list_recipes", {"category": "wall"}))
