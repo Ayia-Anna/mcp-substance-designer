@@ -10,6 +10,7 @@ build/
 .ruff_cache/
 
 # Local runtime / secrets
+/private/
 .sd_mcp/
 *.log
 *.tmp
