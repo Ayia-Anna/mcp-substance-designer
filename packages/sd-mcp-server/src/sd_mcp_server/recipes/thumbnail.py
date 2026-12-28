@@ -7,7 +7,6 @@ from pathlib import Path
 
 from ..protocol import BridgeRPCError, ErrorCode
 from .library import recipe_detail
-from .compose import compose_recipes
 
 DIRECTORY = Path(__file__).with_name("thumbnails")
 
@@ -21,15 +20,8 @@ def fingerprint(recipe):
 
 def sample_fixture(recipe):
     rid = recipe["id"]
-    port = {"pbr_height_to_maps": "roughness", "pbr_height_to_ao_curvature": "ao"}.get(
-        rid, next(iter(recipe["outputs"]))
-    )
-    sample = None
-    if rid in {"pbr_height_to_maps", "pbr_height_to_ao_curvature", "surface_dirt_cavity_mask"}:
-        sample = "hull_access_panels"
-        recipe = compose_recipes([sample, rid])
-    pin = recipe["outputs"][("r2." if sample else "") + port]
-    return {"id": rid, "batch_dsl": recipe["batch_dsl"], "outputs": {port: pin}, "sample": sample}
+    port, pin = next(iter(recipe["outputs"].items()))
+    return {"id": rid, "batch_dsl": recipe["batch_dsl"], "outputs": {port: pin}, "sample": None}
 
 
 def read_thumbnail(recipe_id):

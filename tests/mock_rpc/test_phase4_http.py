@@ -40,8 +40,8 @@ async def test_two_http_sessions_route_to_separate_instances(tmp_path):
                         await session.initialize()
                         result = await session.call_tool("sd_list_packages", {"instance_id": instance})
                         assert _parse_text_result(result)["instance_id"] == instance
-                        recipe = await session.read_resource("sd://recipes/brick_wall_height")
-                        assert json.loads(recipe.contents[0].text)["id"] == "brick_wall_height"
+                        recipe = await session.read_resource("sd://recipes/pooled_finish")
+                        assert json.loads(recipe.contents[0].text)["id"] == "pooled_finish"
                         assert len((await session.list_resources()).resources) == 7
                         assert len((await session.list_resource_templates()).resource_templates) == 1
                         assert len((await session.list_prompts()).prompts) == 3

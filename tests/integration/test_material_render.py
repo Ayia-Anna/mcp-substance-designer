@@ -16,7 +16,7 @@ from sd_mcp_bridge.handlers.material import (
     STUDIO_URI,
 )
 from sd_mcp_bridge.protocol import BridgeRPCError
-from sd_mcp_server.recipes.compose import compose_recipes
+from sd_mcp_server.knowledge.plan import plan_material
 from sd_mcp_server.sat import SATBackend
 
 
@@ -91,8 +91,8 @@ def test_native_material(tmp_path):
     }
     recipes = []
     for name, options in cases.items():
-        recipe = compose_recipes(["brick_wall_height", "pbr_height_to_maps"])
-        dsl = recipe["batch_dsl"]
+        recipe = plan_material("material.glazed")
+        dsl = recipe["build_args"]
         dsl["nodes"].append(
             {
                 "ref": "paint",
@@ -114,7 +114,7 @@ def test_native_material(tmp_path):
         )
         for channel in ("height", "normal", "roughness"):
             dsl["connections"].append(
-                {"from": recipe["outputs"]["r2." + channel], "to": "render." + channel}
+                {"from": recipe["outputs"][channel], "to": "render." + channel}
             )
         recipes.append(
             dict(

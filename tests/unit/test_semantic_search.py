@@ -18,7 +18,7 @@ def search(monkeypatch):
     def encode(text, *, query):
         assert query
         calls.append(text)
-        return vectors[list(docs).index("assembly.wear")]
+        return vectors[list(docs).index("assembly.peel")]
 
     monkeypatch.setattr(backend._encoder, "encode", encode)
     yield backend, calls
@@ -30,17 +30,20 @@ def test_hybrid_ranking_respects_limits_and_exact_lookup(search):
     kb = index()
     for question in [
         "",
-        "material.plaster",
-        "plaster without rain",
+        "material.glazed",
+        "glazed tile without rain",
         "没有凹凸",
         "no sss",
     ]:
         assert kb.search(question, ranker=backend.rank) == kb.search(question)
     assert not calls
-    args = {"query": "unfamiliar metal surface", "ranker": backend.rank}
+    missing = kb.search("material.nonexistent", ranker=backend.rank)
+    assert missing["retrieval"]["reason"] == "unknown_id"
+    assert not missing["results"] and not calls
+    args = {"query": "peeling paint on metal surface", "ranker": backend.rank}
     page = kb.search(limit=1, **args)
     assert page["retrieval"]["mode"] == "hybrid"
-    assert page["results"][0]["id"] == "assembly.wear"
+    assert page["results"][0]["id"] == "assembly.peel"
     assert page["results"][0]["similarity"] == 1
     assert len(calls) == 1 and page["next_offset"] == 1
     second = kb.search(limit=1, offset=1, **args)
@@ -49,8 +52,8 @@ def test_hybrid_ranking_respects_limits_and_exact_lookup(search):
         kb.search("technique.seam", ranker=backend.rank)["results"][0]["id"]
         == "technique.seam"
     )
-    for options in ({"kind": "recipe"}, {"channel": "wet"}, {"category": "effects"}):
-        actual = kb.search("rain", ranker=backend.rank, **options)
+    for options in ({"kind": "recipe"}, {"channel": "deposit"}, {"category": "effects"}):
+        actual = kb.search("局部流痕", ranker=backend.rank, **options)
         assert actual["results"]
         for hit in actual["results"]:
             row = kb.rows[hit["id"]]
@@ -115,11 +118,21 @@ async def test_hybrid_mcp_first_query_requires_no_configuration_or_reindex(
         assert not calls
         result = await find(query)
         assert calls == [query] and result["retrieval"]["mode"] == "hybrid"
-        assert "assembly.wear" in [r["id"] for r in result["results"][:3]]
+        assert "assembly.peel" in [r["id"] for r in result["results"][:3]]
         assert (await find("rusty metal"))["results"][0][
             "id"
-        ] == "material.rusted_steel"
+        ] == "technique.oxidation"
         assert not (await find("How to fix a bike tire"))["results"]
+        for q in ("手绘木板", "painted wood planks"):
+            for mode in ("keyword", "hybrid"):
+                hits = (await find(q, mode=mode))["results"]
+                assert hits and all(
+                    hit["kind"] != "material" or index().rows[hit["id"]]["category"] == "wood"
+                    for hit in hits
+                )
+                assert "material.burnt_wood" not in {hit["id"] for hit in hits}
+        assert (await find("burnt wood"))["results"][0]["id"] == "material.burnt_wood"
+        assert (await find("木纹和手绘岩壁", mode="keyword"))["results"][0]["id"] == "material.painted_rock"
         assert not (tmp_path / "knowledge").exists()
     finally:
         client.close_all()

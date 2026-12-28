@@ -24,12 +24,12 @@ def test_typed_parameter_translation():
         atomic_params(PREFIX + "blend", {"opacity_value": 0.4, "opacitymult": 0.6})
     with pytest.raises(ValueError):
         atomic_params(PREFIX + "levels", {"levelinhigh": [1, 1]})
-    brush = "brushed_metal_anisotropy"
-    assert prepare_recipe(brush, {"brush_blur.angle": 0.2}) == prepare_recipe(
-        brush, {"brush_blur.mblurangle": 0.2}
+    recipe = "pooled_finish"
+    assert prepare_recipe(recipe, {"mix_10.opacity_value": 0.1}) == prepare_recipe(
+        recipe, {"mix_10.opacitymult": 0.1}
     )
     with pytest.raises(BridgeRPCError):
-        prepare_recipe(brush, {"brush_blur.angle": 0.2, "brush_blur.mblurangle": 0.2})
+        prepare_recipe(recipe, {"mix_10.opacity_value": 0.1, "mix_10.opacitymult": 0.1})
 
 
 def test_compiled_write_payload_and_conflict_checks(tmp_path):

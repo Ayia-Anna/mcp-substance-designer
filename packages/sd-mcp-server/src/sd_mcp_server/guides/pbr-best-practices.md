@@ -1,4 +1,4 @@
-<!-- Generated from knowledge/ (digest: 66f65a058295) by scripts/sync_knowledge.py. Do not edit directly. -->
+<!-- Generated from knowledge/ (digest: 4c7bda67178a) by scripts/sync_knowledge.py. Do not edit directly. -->
 
 # Substance Designer PBR Procedural Material Best Practices
 
@@ -24,9 +24,8 @@ Always build procedural PBR materials from **structure to surface**:
 
 Instead of authoring boilerplate node chains from scratch, query the built-in recipe catalog (`sd_list_recipes` / `sd_get_recipe` or `sd://recipes/index`):
 
-- **Categories**: `masonry` (brick wall, cobblestone paving, ashlar stone blocks), `wood` (wood planks, tree bark), `metal` (edge wear mask, brushed metal anisotropy, rust/patina mask), `fabric` (woven textile, heavy canvas, pebbled leather), `terrain` (eroded rocky terrain, sand dunes/ripples, cracked mud), `wall` (plaster/stucco, poured concrete formwork, glazed ceramic tiles), and `pbr_utility` (atomic height-to-maps, Normal+HBAO+Curvature hub, cavity dirt mask).
 - **Composable Workflow**:
   1. Refresh the local builtin node catalog once with `sd_refresh_node_catalog`.
-  2. Pick a primary Height recipe (e.g., `brick_wall_height`, `poured_concrete_wall_height`, `cobblestone_paving_height`) and preflight its `batch_dsl` with `sd_build_graph_batch(dry_run=true)` before committing.
-  3. Chain with `pbr_height_to_ao_curvature` and `surface_dirt_cavity_mask` (or `metal_edge_wear_mask` / `metal_rust_patina_mask`) by connecting the existing height node (`existing:<node_id>.<pin>`) according to each recipe's `recommended_wiring`.
+  2. Read the recipe summary and check which outputs provide height, coverage and identity. Preflight the selected recipe with sd_apply_recipe(dry_run=true).
+  3. Use sd_compose_recipes for compatible pins. For example, pooled_finish supplies tile_mask for the unit_mask input of island_splits. Inspect the bindings before applying.
   4. Use each recipe's `tunable_parameters` metadata to customize proportions or expose clean user controls via `sd_expose_parameter`.

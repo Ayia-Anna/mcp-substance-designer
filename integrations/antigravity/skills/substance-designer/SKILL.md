@@ -3,7 +3,7 @@ name: substance-designer
 description: Build, inspect, organize, and QA procedural PBR material graphs in Adobe Substance 3D Designer via MCP.
 ---
 
-<!-- Generated from knowledge/ (digest: 66f65a058295) by scripts/sync_knowledge.py. Do not edit directly. -->
+<!-- Generated from knowledge/ (digest: 4c7bda67178a) by scripts/sync_knowledge.py. Do not edit directly. -->
 
 # Substance Designer PBR Procedural Material Best Practices
 
@@ -29,11 +29,10 @@ Always build procedural PBR materials from **structure to surface**:
 
 Instead of authoring boilerplate node chains from scratch, query the built-in recipe catalog (`sd_list_recipes` / `sd_get_recipe` or `sd://recipes/index`):
 
-- **Categories**: `masonry` (brick wall, cobblestone paving, ashlar stone blocks), `wood` (wood planks, tree bark), `metal` (edge wear mask, brushed metal anisotropy, rust/patina mask), `fabric` (woven textile, heavy canvas, pebbled leather), `terrain` (eroded rocky terrain, sand dunes/ripples, cracked mud), `wall` (plaster/stucco, poured concrete formwork, glazed ceramic tiles), and `pbr_utility` (atomic height-to-maps, Normal+HBAO+Curvature hub, cavity dirt mask).
 - **Composable Workflow**:
   1. Refresh the local builtin node catalog once with `sd_refresh_node_catalog`.
-  2. Pick a primary Height recipe (e.g., `brick_wall_height`, `poured_concrete_wall_height`, `cobblestone_paving_height`) and preflight its `batch_dsl` with `sd_build_graph_batch(dry_run=true)` before committing.
-  3. Chain with `pbr_height_to_ao_curvature` and `surface_dirt_cavity_mask` (or `metal_edge_wear_mask` / `metal_rust_patina_mask`) by connecting the existing height node (`existing:<node_id>.<pin>`) according to each recipe's `recommended_wiring`.
+  2. Read the recipe summary and check which outputs provide height, coverage and identity. Preflight the selected recipe with sd_apply_recipe(dry_run=true).
+  3. Use sd_compose_recipes for compatible pins. For example, pooled_finish supplies tile_mask for the unit_mask input of island_splits. Inspect the bindings before applying.
   4. Use each recipe's `tunable_parameters` metadata to customize proportions or expose clean user controls via `sd_expose_parameter`.
 
 ---
@@ -62,12 +61,12 @@ Instead of authoring boilerplate node chains from scratch, query the built-in re
 - `sd_plan_material` accepts a material or assembly ID, recipe overrides by alias, optional output node IDs and required channel names. Review unsupported and unbound channels. Preflight via `sd_apply_recipe` with the same ID as recipe_id, options, graph_id, expected_revision and dry_run=true. Pass output_nodes from the PBR template, including AO. Use detail="full" and sd_build_graph_batch only for custom DSL. Check conflicts, unverified items and output bindings before any authorized write. Only the live graph and comparative renders can verify appearance.
 - Follow knowledge hints on preflight, texture analysis and LookDev results. Request advanced checks only for intended effects. Missing measurements are unknown. Use `sd_plan_material_review` for a live graph and `sd_plan_material` for offline assembly.
 
-- Search with `sd_list_recipes(query="风格化 发光")` or a short English query. Space-separated terms must all match. Use `category="stylized"` for the core illustration set and `query="stylized"` to include effects.
+- Use sd_list_recipes(query="木结") or an English search term. Space-separated terms must all match. Look up category names in the current catalog.
 - Start with the default compact list (5 results). Follow `next_offset` only when needed. Use `sd_get_recipe(recipe_id=..., detail="summary")` for control keys, defaults, allowed ranges and output pins.
 - Request `sd_get_recipe(recipe_id=..., thumbnail=true)` only for visual selection. It returns one offline grayscale sample plus compact metadata. Check the port and sample height. Custom edits need a live preview.
-- For 2–8 parts, preflight `sd_compose_recipes(recipes=["brick_wall_height","surface_dirt_cavity_mask","moss_patch_clusters"], graph_id=..., expected_revision=..., dry_run=true)`. Order sources first. Read summary inputs, check links and independent parts. Resolve ambiguous inputs with e.g. `links={"r3.height":"r1.height"}`. Commit once with a unique operation ID and unchanged revision.
-- Atomic Normal nodes use the boolean input "inversedy" (false for DirectX, true for OpenGL). For pbr_height_to_maps use overrides={"normal_from_height.inversedy": true} for OpenGL. Avoid a second green flip during export. PBR Render uses its own normal_format enum.
-- For a standard recipe, refresh the builtin catalog if needed and call `sd_apply_recipe(recipe_id=..., graph_id=..., expected_revision=..., overrides={"brick_tiles.x_amount": 6}, dry_run=true)` using only controls declared by that recipe. Omit overrides for defaults. Inspect the plan before committing with the same revision, `dry_run=false` and a unique operation ID. The returned `outputs` map contains existing-node endpoints for later batches.
+- For 2–8 parts, preflight `sd_compose_recipes(recipes=["broken_contour","pressed_borders","interrupted_trim"], graph_id=..., expected_revision=..., dry_run=true)`. Order sources first. Read summary inputs, check links and independent parts. Resolve ambiguous inputs with e.g. `links={"r3.mask":"r2.mask"}`. Commit once with a unique operation ID and unchanged revision.
+- Atomic Normal nodes use the boolean input "inversedy" (false for DirectX, true for OpenGL). Avoid a second green flip during export. PBR Render uses its own normal_format enum.
+- For a standard recipe, refresh the builtin catalog if needed and call `sd_apply_recipe(recipe_id="pooled_finish", graph_id=..., expected_revision=..., overrides={"slab.x_amount": 6}, dry_run=true)` using only controls declared by that recipe. Omit overrides for defaults. Inspect the plan before committing with the same revision, `dry_run=false` and a unique operation ID. The returned `outputs` map contains existing-node endpoints for later batches.
 - Request `detail="full"` only for custom wiring or topology. Pass the fields inside `batch_dsl` to `sd_build_graph_batch`, first in dry-run mode. Rename duplicate refs and replace placeholder inputs when combining graphs. An inspect-only client must stop before authoring.
 - If Designer Home covers a requested graph, use sd_close_home_screen(check_only=True) to inspect, then sd_close_home_screen() to dismiss it without changing startup preferences (bridge 0.5.2+).
 - Native LookDev requires bridge 0.5.3+. Use the default preview quality for iteration and quality="final" for final output on sd_render_material or sd_review_material. Both use 128 diffuse samples. Beauty uses 4x4 SSAA except quick preview at 2x2. Bridge 0.6.0 can share a private graph across multiple views. Explicit supersampling overrides these defaults.

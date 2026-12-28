@@ -44,7 +44,6 @@ def _validate_assembly(row: dict, recipes: dict) -> None:
         "technique.normal",
         "technique.rough",
         "technique.palette",
-        "pbr_height_to_ao_curvature",
     }
     if required - set(row["links"]) or not row["bases"]:
         raise ValueError(f"Incomplete assembly dependencies: {key}")
@@ -373,7 +372,7 @@ class Index:
         if not 1 <= limit <= 12 or offset < 0 or len(query) > 512:
             raise ValueError("Use limit 1..12, offset >= 0 and at most 512 characters.")
         q = normalize(query)
-        # "No SSS" can describe a missing result. "Plaster without rain"
+        # "No SSS" can describe a missing result. "Tiles without rain"
         # constrains the design. Never activate an effect from a missing signal.
         symptoms, exclusions = [], []
 
@@ -397,6 +396,11 @@ class Index:
 
         positive = self.exclude.sub(classify, q)
         blocked = {SIGNAL_CHANNELS[t] for t in exclusions if t in SIGNAL_CHANNELS}
+        # A shared finish (e.g. hand painting) is not a match for the substrate.
+        # Keep techniques, diagnostics and explicit multi-surface requests available.
+        wood = any(matches(positive, term) for term in (
+            "木板", "木材", "木纹", "wood", "wooden", "timber", "plank",
+        ))
         hits = []
         eligible = set()
         for key, row in self.rows.items():
@@ -414,6 +418,13 @@ class Index:
             terms = self.terms[key]
             if any(matches(ex, t) for ex in exclusions for t in terms):
                 continue
+            if wood and row["kind"] == "material":
+                finish = self.rows[row["assembly"]]
+                named = any(matches(positive, normalize(t)) for t in (*self.specific[key], row["title"], key))
+                if not named and (row["category"] != "wood" or (
+                    finish["coats"] and not any(matches(positive, normalize(t)) for t in finish["terms"])
+                )):
+                    continue
             matched = {
                 t
                 for t in terms
@@ -467,6 +478,10 @@ class Index:
             retrieval["reason"] = "browse"
         elif q in self.rows:
             retrieval["reason"] = "exact_id"
+        elif re.fullmatch(r"(?:assembly|material|technique|diagnostic)\.[a-z0-9_]+", q):
+            # An obsolete or mistyped ID must not silently select a different graph.
+            order = []
+            retrieval["reason"] = "unknown_id"
         elif exclusions or symptoms:
             retrieval["reason"] = "constraint"
         elif ranker is not None and eligible:

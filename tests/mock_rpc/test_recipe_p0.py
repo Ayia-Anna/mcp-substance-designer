@@ -33,10 +33,10 @@ async def test_paged_search_and_views(server):
     assert len(ids) == len(set(ids)) == page["total"]
     assert recipe_page(offset=page["total"])["next_offset"] is None
     assert recipe_page(query="unknown-xyz")["count"] == 0
-    assert recipe_page(query="LOW poly")["recipes"][0]["id"] == "facet_crystal_planes"
-    assert recipe_page(query="风格化 发光")["recipes"][0]["id"] == "lava_emissive_fissures"
+    assert recipe_page(query="LOOP pile")["recipes"][0]["id"] == "loop_pile_relief"
+    assert recipe_page(query="局部 流痕")["recipes"][0]["id"] == "source_trails"
     assert recipe_page(query="wood", limit=1)["recipes"][0]["category"] == "wood"
-    assert recipe_page(query="paper_handmade_pulp")["recipes"][0]["id"] == "paper_handmade_pulp"
+    assert recipe_page(query="pressed_borders")["recipes"][0]["id"] == "pressed_borders"
     for args in [{"offset": -1}, {"limit": 0}, {"limit": 21}]:
         result = await mcp.call_tool("sd_list_recipes", args)
         assert result.is_error
@@ -55,23 +55,23 @@ async def test_paged_search_and_views(server):
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"brick_tiles.x_amount": True},
-        {"brick_tiles.x_amount": 2.5},
-        {"brick_tiles.x_amount": 99},
-        {"brick_tiles.type": 1},
-        {"brick_tiles.$outputsize": 16},
-        {"chip_slope.Intensity": float("nan")},
-        {"chip_slope.Intensity": "0.3"},
-        {"chip_slope.Intensity": [0.2]},
+        {"slab.x_amount": True},
+        {"slab.x_amount": 2.5},
+        {"slab.x_amount": 99},
+        {"slab.type": 1},
+        {"slab.$outputsize": 16},
+        {"mix_10.opacitymult": float("nan")},
+        {"mix_10.opacitymult": "0.3"},
+        {"mix_10.opacitymult": [0.2]},
     ],
 )
 def test_override_validation(overrides):
     with pytest.raises(BridgeRPCError):
-        prepare_recipe("brick_wall_height", overrides)
+        prepare_recipe("pooled_finish", overrides)
 
 
 @pytest.mark.asyncio
-async def test_recipe_preflight_and_commit(server, tmp_path):
+async def test_recipe_preflight_and_commit(server, tmp_path, atomic_probe):
     mcp, client = server
     plugin = _start_fake_plugin(tmp_path / "state", tmp_path)
     try:
@@ -81,10 +81,10 @@ async def test_recipe_preflight_and_commit(server, tmp_path):
         )
         params = dict(
             **target,
-            recipe_id="pbr_height_to_maps",
+            recipe_id="atomic_probe",
             graph_id=created["graph_id"],
             expected_revision=created["revision"],
-            overrides={"normal_from_height.intensity": 4.5, "normal_from_height.inversedy": True},
+            overrides={"probe.intensity": 4.5, "probe.inversedy": True},
         )
 
         async def apply(**extra):
@@ -93,10 +93,10 @@ async def test_recipe_preflight_and_commit(server, tmp_path):
         graph = plugin["env"].ui_mgr.active_graph
         before = len(graph.getNodes())
         plan = _parse_text_result(await apply())
-        assert plan["dry_run"] and plan["valid"] and plan["planned_nodes_count"] == 5
+        assert plan["dry_run"] and plan["valid"] and plan["planned_nodes_count"] == 3
         assert (await apply(recipe_id="missing")).is_error
         assert (await apply(dry_run=False, overrides={"unknown": 2})).is_error
-        assert (await apply(dry_run=False, recipe_id="brick_wall_height", overrides={})).is_error
+        assert (await apply(dry_run=False, recipe_id="pooled_finish", overrides={})).is_error
         assert len(graph.getNodes()) == before
         original_new_node = graph.newNode
 
@@ -116,18 +116,18 @@ async def test_recipe_preflight_and_commit(server, tmp_path):
         data = _parse_text_result(result)
         assert not result.is_error, data
         assert data["revision"] != created["revision"]
-        assert len(graph.getNodes()) == before + 5
-        node_id = data["created_nodes"]["normal_from_height"]
+        assert len(graph.getNodes()) == before + 3
+        node_id = data["created_nodes"]["probe"]
         assert data["outputs"]["normal"] == f"existing:{node_id}.unique_filter_output"
         node = graph.getNodeFromId(node_id)
         prop = node.getPropertyFromId("intensity", plugin["env"].get_property_category().Input)
         assert node.getPropertyValue(prop).get() == 4.5
         flip = node.getPropertyFromId("inversedy", plugin["env"].get_property_category().Input)
         assert node.getPropertyValue(flip).get() is True
-        assert get_recipe("pbr_height_to_maps")["batch_dsl"]["nodes"][2]["params"]["intensity"] == 2.0
+        assert get_recipe("atomic_probe")["batch_dsl"]["nodes"][2]["params"]["intensity"] == 2.0
         stale = await apply(dry_run=False, operation_id="stale")
         assert _parse_text_result(stale)["error_type"] == "STALE_TARGET"
-        assert len(graph.getNodes()) == before + 5
+        assert len(graph.getNodes()) == before + 3
         status = await mcp.call_tool("sd_get_operation_status", {**target, "operation_id": "create_once"})
         assert _parse_text_result(status)["status"] == "succeeded"
     finally:
@@ -176,12 +176,12 @@ async def test_bad_overrides_do_not_touch_bridge(server, monkeypatch):
     monkeypatch.setattr(client, "call", lambda *a, **kw: pytest.fail("unexpected RPC"))
     for fields in (
         {"recipe_id": "absent"},
-        {"overrides": {"brick_tiles.x_amount": 1.1}},
+        {"overrides": {"slab.x_amount": 1.1}},
         {"graph_id": " "},
         {"expected_revision": ""},
     ):
         payload = {
-            "recipe_id": "brick_wall_height",
+            "recipe_id": "pooled_finish",
             "graph_id": "g",
             "expected_revision": "rev",
             "dry_run": False,
@@ -190,7 +190,7 @@ async def test_bad_overrides_do_not_touch_bridge(server, monkeypatch):
         result = await mcp.call_tool("sd_apply_recipe", payload)
         assert result.is_error
 
-def test_normal_control_boolean_and_legacy_conversion(tmp_path):
+def test_normal_control_boolean_and_legacy_conversion(tmp_path, atomic_probe):
     from sd_mcp_server.catalog import NodeCatalog
     from sd_mcp_server.dsl import compile_batch_plan
 
@@ -208,9 +208,9 @@ def test_normal_control_boolean_and_legacy_conversion(tmp_path):
         legacy = {"normalformat": int(value)}
         assert plan(legacy)["compiled_payload"]["nodes"][0]["params"]["inversedy"] is value
         assert "inversedy" not in legacy
-        recipe = prepare_recipe("pbr_height_to_maps", {"normal_from_height.normalformat": int(value)})
+        recipe = prepare_recipe("atomic_probe", {"probe.normalformat": int(value)})
         assert recipe["batch_dsl"]["nodes"][2]["params"]["inversedy"] is value
     for params in ({"inversedy":1}, {"normalformat":2}, {"inversedy":False,"normalformat":1}):
         assert not plan(params)["valid"]
         with pytest.raises(BridgeRPCError):
-            prepare_recipe("pbr_height_to_maps", {"normal_from_height."+k:v for k,v in params.items()})
+            prepare_recipe("atomic_probe", {"probe."+k:v for k,v in params.items()})

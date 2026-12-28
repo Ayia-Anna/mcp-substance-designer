@@ -1,4 +1,4 @@
-<!-- Generated from knowledge/ (digest: 66f65a058295) by scripts/sync_knowledge.py. Do not edit directly. -->
+<!-- Generated from knowledge/ (digest: 4c7bda67178a) by scripts/sync_knowledge.py. Do not edit directly. -->
 
 # Substance 3D Designer MCP Safety Rules
 

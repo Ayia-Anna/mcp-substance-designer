@@ -33,13 +33,34 @@ def _bind(recipe, port, overrides):
     pin = port["pin"]
     seed = port.get("replace")
     if seed:
-        if any(key.startswith(seed + ".") for key in overrides):
-            raise _invalid(f"Cannot override {seed} because wiring replaces this seed.")
         outgoing = [e for e in edges if e["from"].split(".", 1)[0] == seed]
         if len(outgoing) != 1 or outgoing[0]["to"] != pin:
             raise _invalid(f"Invalid replacement declaration for {pin}.")
-        edges.remove(outgoing[0])
-        dsl["nodes"] = [n for n in dsl["nodes"] if n["ref"] != seed]
+        # A sample source can itself depend on several generators. Walk back
+        # only through its exclusive inputs, keeping shared and exported nodes.
+        exported = {p.split(".", 1)[0] for p in recipe["outputs"].values()}
+        discard = {seed}
+        if seed in exported:
+            raise _invalid(f"Cannot replace an exported seed for {pin}.")
+        consumers, parents = {}, {}
+        for edge in edges:
+            src = edge["from"].split(".", 1)[0]
+            dst = edge["to"].split(".", 1)[0]
+            consumers.setdefault(src, set()).add(dst)
+            parents.setdefault(dst, set()).add(src)
+        pending = [seed]
+        while pending:
+            for ref in parents.get(pending.pop(), ()):
+                if ref not in exported and ref not in discard and consumers[ref] <= discard:
+                    discard.add(ref)
+                    pending.append(ref)
+        if any(key.split(".")[0] in discard for key in overrides):
+            raise _invalid(f"Cannot override the sample branch replaced at {pin}.")
+        edges[:] = [
+            e for e in edges
+            if e["from"].split(".", 1)[0] not in discard and e["to"].split(".", 1)[0] not in discard
+        ]
+        dsl["nodes"] = [n for n in dsl["nodes"] if n["ref"] not in discard]
     if any(e["to"] == pin for e in edges):
         raise _invalid(f"Refusing to replace occupied input {pin}.")
     return pin
@@ -78,8 +99,8 @@ def compose_recipes(
         for role, port in recipe.get("inputs", {}).items():
             target = f"{alias}.{role}"
             candidates = [key for key in outputs if key.endswith("." + role)]
-            if role == "height":
-                candidates += [key for key in outputs if key.endswith(".rust_height")]
+            if role == "unit_mask":
+                candidates += [key for key in outputs if key.endswith(".tile_mask")]
             if target in pending:
                 source = pending.pop(target)
                 if source not in candidates:

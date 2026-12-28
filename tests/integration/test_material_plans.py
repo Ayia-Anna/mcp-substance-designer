@@ -12,7 +12,7 @@ from sd_mcp_server.sat import SATBackend
 
 from scripts.recipe_previews import _package
 
-CASES = ["wet_plaster", "rusted_steel", "moss_brick", "wet_concrete"]
+CASES = ["painted_tile", "needlework", "chipped_enamel", "studded_cloth"]
 
 
 def render_plans(root, designer):
@@ -76,31 +76,18 @@ def test_native_layer_response(tmp_path):
         def delta(channel):
             return pixels(channel, 1) - pixels(channel, 0)
 
-        wet = key.startswith("wet")
         assert np.ptp(pixels("ambientocclusion", 1)) > 0, key
-        mask = pixels("wet" if wet else "coverage", 1)
-        assert mask.max() > 0.1 and mask.min() < 0.01, key
-        rough = delta("roughness")
-        assert abs(rough[mask < 0.01]).max() < 0.012, key
-        assert (
-            rough[mask > 0.1].mean() < -0.01
-            if wet
-            else rough[mask > 0.1].mean() > 0.005
-        ), key
-        for channel in ["basecolor", "beauty"]:
-            assert np.max(abs(delta(channel))) > 0.01, (key, channel)
-        if wet:
-            assert np.abs(delta("height")).max() <= 1 / 255
-            assert delta("basecolor")[mask > 0.8, :3].mean() < -0.01, key
-            if key == "wet_plaster":
-                plaster_mask = mask
-            else:
-                assert np.mean(abs(mask - plaster_mask)) > 0.001
-        else:
-            direction = -1 if key == "rusted_steel" else 1
-            assert (direction * delta("height")[mask > 0.1]).mean() > 0.0001, key
-            assert np.max(abs(delta("normal"))) > 0.002, key
-        if key == "rusted_steel":
-            assert np.max(abs(pixels("metallic", 1) + mask - 1)) < 0.01
+        for channel in ("beauty", "basecolor", "roughness", "height", "normal"):
+            assert np.abs(delta(channel)).max() > 0.001, (key, channel)
+        if key == "chipped_enamel":
+            assert np.max(np.abs(delta("metallic"))) > 0.5
+            assert np.max(pixels("metallic", 1) + pixels("oxide", 1)) < 1.01
+        elif key == "studded_cloth":
+            assert np.max(abs(pixels("metallic", 1) - pixels("head", 1))) < 0.01
         else:
             assert not pixels("metallic", 1).any()
+            active = pixels("pattern" if key == "needlework" else "wash", 1)
+            if key == "painted_tile":
+                active = np.maximum(active, pixels("strokes", 1))
+            assert active.max() > 0.1 and active.min() < 0.01
+            assert abs(delta("roughness")[active < 0.01]).max() < 0.012

@@ -23,13 +23,18 @@ from scripts.check_knowledge import impact, source
         ("法线凹凸反了", "diagnostic.normal"),
         ("拉丝金属高光没方向", "diagnostic.anisotropy"),
         ("墙面像发霉了", "diagnostic.mottling"),
-        ("青灰色旧抹灰墙", "material.plaster"),
-        ("苔藓 砖墙", "material.moss_brick"),
         ("渲染颗粒", "diagnostic.grain"),
-        ("rusty metal", "material.rusted_steel"),
-        ("wet concrete", "material.wet_concrete"),
-        ("雨痕抹灰", "material.wet_plaster"),
-        ("rain_runoff_mask", "rain_runoff_mask"),
+        ("rusty metal", "technique.oxidation"),
+        ("掉漆钢板", "material.chipped_enamel"),
+        ("绣花布料", "material.needlework"),
+        ("木结", "material.knots"),
+        ("釉面", "material.glazed"),
+        ("陶瓷釉面", "material.glazed"),
+        ("针织", "material.wool"),
+        ("断笔着色", "assembly.wash"),
+        ("焦炭木头", "material.burnt_wood"),
+        ("裂冰表面", "material.ice"),
+        ("source_trails", "source_trails"),
         ("没有法线", "diagnostic.normal"),
         ("没有颗粒", "diagnostic.grain"),
         ("没有各向异性", "diagnostic.anisotropy"),
@@ -47,13 +52,13 @@ from scripts.check_knowledge import impact, source
         ("印边断开", "interrupted_trim"),
         ("局部流痕", "source_trails"),
         ("沿裂缝流下的雨水", "technique.wet"),
-        ("熔岩裂缝", "lava_emissive_fissures"),
+        ("刺绣织物", "material.needlework"),
         ("切面错台", "diagnostic.fracture"),
         ("发光舱板", "material.control_plate"),
         ("钉帽下陷", "technique.seat"),
         ("碎屑接触", "technique.obstacle"),
         ("焦化前沿", "technique.char"),
-        ("沙地风蚀", "material.sand_gravel"),
+        ("浸没", "material.partial_immersion"),
         ("浸液", "technique.contact"),
     ],
 )
@@ -63,15 +68,15 @@ def test_queries(query, expected):
 
 def test_exclusion_and_filter():
     assert index().search("无缝平铺")["results"][0]["id"] == "technique.seam"
-    for q in ("不要雨痕的旧抹灰", "plaster without rain", "没有雨痕抹灰墙"):
+    for q in ("釉面不要雨痕", "glazed tile without rain", "没有雨痕釉面"):
         found = index().search(q, limit=12)
         assert found["excluded"]
-        assert found["results"][0]["id"] == "material.plaster"
+        assert found["results"][0]["id"] == "material.glazed"
         assert not any(
             "wet" in item["id"] or "rain" in item["id"] for item in found["results"]
         )
     assert (
-        index().search(kind="recipe", channel="wet", category="effects")["total"] == 1
+        index().search(kind="recipe", channel="deposit", category="effects")["total"] == 1
     )
     assert index().search(limit=1)["next_offset"] == 1
     assert index().search("NOTHING_IDENTIFIABLE")["total"] == 0
@@ -102,8 +107,8 @@ def test_exclusions_check_output_channels(query, channel):
 
 def test_excluded_emission_keeps_plain_panel_and_distinguishes_bloom():
     kb = index()
-    plain = kb.search("科幻面板不要发光")
-    assert "hull_access_panels" in {r["id"] for r in plain["results"]}
+    plain = kb.search("机械嵌板不要发光")
+    assert "recessed_lattice" in {r["id"] for r in plain["results"]}
     no_bloom = kb.search("科幻面板不要光晕")
     assert "material.control_plate" in {r["id"] for r in no_bloom["results"]}
     assert not kb.search("科幻面板不要光晕", channel="glow")["total"]
@@ -149,20 +154,20 @@ def test_recipe_navigation():
     kb = index()
     data, recipes = source()
     assert "recipes" not in data
-    assert len(recipes) >= 40
+    assert set(kb.recipes) == {r["id"] for r in recipes}
     for r in recipes:
         row = kb.guides([r["id"]])["guides"][0]
         assert row["outputs"] == r["outputs"] and row["controls"]
         assert all(r["id"] in kb.parents[k] for k in row["links"])
-    assert "material.wet_plaster" in kb.ancestors(["rain_runoff_mask"])
-    assert "material.moss_brick" in kb.ancestors(["technique.cavity"])
+    assert "material.painted_tile" in kb.ancestors(["broken_wash"])
+    assert "material.needlework" in kb.ancestors(["technique.stitch"])
 
 
-def test_independent_scan_missing_normal_link():
+def test_independent_scan_missing_mask_link():
     data, recipes = source()
-    row = next(r for r in recipes if r["id"] == "pbr_height_to_maps")
-    row["links"].remove("technique.normal")
-    with pytest.raises(ValueError, match="missing DSL links.*technique.normal"):
+    row = next(r for r in recipes if r["id"] == "pressed_borders")
+    row["links"].remove("technique.mask")
+    with pytest.raises(ValueError, match="missing DSL links.*technique.mask"):
         Index(data, recipes)
 
 
@@ -198,12 +203,12 @@ def test_review_ignores_generic_tokens_until_explicitly_requested():
     snapshot = source()
     files = [
         ("generic.py", "height scale mask opacitymult output mode"),
-        ("specific.py", "plaster_grit_mix.opacitymult"),
-        ("unrelated.py", "otherplaster_grit_mix"),
+        ("specific.py", "slab.x_amount"),
+        ("unrelated.py", "otherslab"),
     ]
-    report = impact(snapshot, ids=["plaster_stucco_wall_height"], files=files)
+    report = impact(snapshot, ids=["pooled_finish"], files=files)
     assert set(report["files_to_review"]) == {"specific.py"}
-    assert "material.wet_plaster" in report["dependencies"]
+    assert "material.painted_tile" in report["dependencies"]
     report = impact(snapshot, terms=["height"], files=files)
     assert report["files_to_review"] == {"generic.py": ["height"]}
 
@@ -220,7 +225,7 @@ def test_reject_broken_catalog(bad):
     elif bad == "coverage":
         recipes[0].pop("revision")
     else:
-        next(r for r in recipes if r["id"] == "rain_runoff_mask")["outputs"].pop("wet")
+        next(r for r in recipes if r["id"] == "broken_wash")["outputs"].pop("ink")
     with pytest.raises(ValueError):
         Index(data, recipes)
 
@@ -237,21 +242,21 @@ async def test_offline_protocol(tmp_path, monkeypatch):
 
     try:
         assert "sd_build_graph_batch" not in {x.name for x in await mcp.list_tools()}
-        found = await call("sd_search_knowledge", query="苔藓砖墙")
+        found = await call("sd_search_knowledge", query="刺绣织物")
         guide = (await call("sd_get_material_guide", ids=[found["results"][0]["id"]]))[
             "guides"
         ][0]
         planned = await call(
             guide["example_call"]["tool"], **guide["example_call"]["arguments"]
         )
-        assert planned["id"] == "material.moss_brick"
+        assert planned["id"] == "material.needlework"
         assert planned["dry_run"] and "build_args" not in planned
         for name, args in [
             ("sd_search_knowledge", {"limit": 13}),
             ("sd_get_material_guide", {"ids": ["unknown"]}),
             (
                 "sd_plan_material",
-                {"id": "material.plaster", "overrides": {"body": {"invented": 3}}},
+                {"id": "material.glazed", "overrides": {"body": {"invented": 3}}},
             ),
         ]:
             raw = await mcp.call_tool(name, args)
@@ -297,13 +302,13 @@ def test_assembly_preflight(tmp_path):
 
 
 def test_options():
-    baseline = plan_material("material.wet_plaster")
+    baseline = plan_material("material.painted_tile")
     nodes = {k: str(i) for i, k in enumerate(baseline["outputs"])}
     plan = plan_material(
-        "material.wet_plaster",
+        "material.painted_tile",
         output_nodes=nodes,
         normal_y="opengl",
-        overrides={"body": {"plaster_grit_mix.opacity_value": 0.10}},
+        overrides={"body": {"mix_10.opacity_value": 0.10}},
     )
     assert plan["status"] == "ready_for_preflight" and not plan["unbound"]
     assert plan["build_args"]["nodes"][-1]["params"]["inversedy"]
@@ -311,10 +316,10 @@ def test_options():
         sum(e["to"].startswith("existing:") for e in plan["build_args"]["connections"])
         == 5
     )
-    assert plan_material("material.wet_plaster") == baseline
-    assert "build_args" not in plan_material("assembly.rust", detail="summary")
+    assert plan_material("material.painted_tile") == baseline
+    assert "build_args" not in plan_material("assembly.peel", detail="summary")
     unsupported = plan_material(
-        "material.brushed", required_channels=["anisotropylevel"]
+        "assembly.metal", required_channels=["anisotropylevel"]
     )
     assert unsupported["status"] == "unsupported" and "build_args" not in unsupported
     assert unsupported["knowledge"]["ids"] == ["diagnostic.anisotropy"]
@@ -322,21 +327,21 @@ def test_options():
         {"color": [1]},
         {"strength": 2},
         {"color": [0, 0, float("nan")]},
-        {"base": "rain_runoff_mask"},
+        {"base": "broken_wash"},
         {"output_nodes": {"normal": "1", "height": "1"}},
         {"overrides": {"oops": {}}},
-        {"overrides": {"body": {"plaster_grit_mix.opacity_value": 100}}},
+        {"overrides": {"body": {"mix_10.opacity_value": 100}}},
     ]:
         with pytest.raises((ValueError, BridgeRPCError)):
-            plan_material("material.wet_plaster", **kw)
+            plan_material("material.painted_tile", **kw)
 
 
 def test_preflight_existing_outputs(tmp_path):
     targets = {
         channel: str(i)
-        for i, channel in enumerate(plan_material("assembly.wet")["outputs"])
+        for i, channel in enumerate(plan_material("assembly.wash")["outputs"])
     }
-    dsl = plan_material("assembly.wet", output_nodes=targets)["build_args"]
+    dsl = plan_material("assembly.wash", output_nodes=targets)["build_args"]
     summary = {
         "graph_id": "g",
         "revision": "v1",
@@ -405,6 +410,6 @@ def test_conditional_diagnostics():
     )
     assert set(report["knowledge"]["ids"]) == {"diagnostic.seam", "diagnostic.normal"}
     parts = compose_recipes(
-        ["plaster_stucco_wall_height", "rain_runoff_mask", "pbr_height_to_maps"]
+        ["pooled_finish", "broken_wash"]
     )
-    assert "diagnostic.wet" in hints.composition({}, parts, ["r2"])["knowledge"]["ids"]
+    assert "diagnostic.binding" in hints.composition({}, parts, ["r2"])["knowledge"]["ids"]

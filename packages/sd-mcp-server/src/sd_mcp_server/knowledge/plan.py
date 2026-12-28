@@ -166,14 +166,14 @@ class Surface:
         return dict(requirements)
 
     def ambient_occlusion(self, height: str) -> str:
-        """Reuse the calibrated HBAO from the hub without adding unused curvature nodes."""
-        hub = prepare_recipe("pbr_height_to_ao_curvature", {})
-        ref, output = hub["outputs"]["ao"].split(".")
-        nodes = hub["batch_dsl"]["nodes"]
-        source = next(n for n in nodes if n["ref"] == ref)
-        self.dsl["nodes"].append({**source, "ref": "surface_ao"})
+        """Derive occlusion from the final surface only when requested."""
+        self.dsl["nodes"].append({
+            "ref": "surface_ao",
+            "type": "library://builtin/hbao_2.sbs#hbao",
+            "params": {"height_depth": 0.08, "radius": 0.18, "samples": 16},
+        })
         self.dsl["connections"].append({"from": height, "to": "surface_ao.input"})
-        return "surface_ao." + output
+        return "surface_ao.output"
 
 
 def _channel(name: str) -> str:

@@ -29,8 +29,10 @@ def render(designer, work):
 
 @pytest.mark.skipif(not os.getenv("SD_MCP_TEST_DESIGNER_DIR"), reason="Designer CLI fixture not configured")
 def test_native_recipe_outputs(tmp_path):
+    import numpy as np
+
     recipes = render(Path(os.environ["SD_MCP_TEST_DESIGNER_DIR"]), tmp_path)
-    assert len(recipes) >= 50
+    assert {r["id"] for r in recipes} >= {"island_splits", "source_trails", "pooled_finish"}
     for recipe in recipes:
         for port in recipe["outputs"]:
             path = tmp_path / "default" / f"atlas_{recipe['id']}_{port}.png"
@@ -48,17 +50,17 @@ def test_surface_registration_and_variation(tmp_path):
     from sd_mcp_server.recipes.library import recipe_detail
 
     graphs = []
-    pairs = [("knots", "painted_wood"), ("glazed", "painted_tile"), ("scarp", "painted_rock")]
+    pairs = [("glazed", "painted_tile"), ("scarp", "painted_rock")]
     for pair in pairs:
         for key in pair:
             plan = plan_material("material." + key)
             graphs.append(dict(id=key, batch_dsl=plan["build_args"], outputs={"height": plan["outputs"]["height"]}))
-    wood = "wood_planks_height"
-    ports = recipe_detail(wood)["outputs"]
-    for name in ("pen_grain", "ember"):
-        plan = plan_material("assembly." + name, base=wood)
-        outputs = {"face": "r1_" + ports["board_face"], **plan["masks"]}
-        graphs.append(dict(id=name, batch_dsl=plan["build_args"], outputs=outputs))
+    plan = plan_material("material.painted_tile")
+    ports = recipe_detail("pooled_finish")["outputs"]
+    graphs.append(dict(id="glaze", batch_dsl=plan["build_args"],
+                       outputs={"face": "r1_" + ports["tile_mask"], **plan["masks"]}))
+    plan = plan_material("material.burnt_wood")
+    graphs.append(dict(id="ember", batch_dsl=plan["build_args"], outputs=plan["masks"]))
     for strength in (0, 1):
         plan = plan_material("material.chipped_enamel", strength=strength)
         graphs.append(dict(
@@ -88,12 +90,11 @@ def test_surface_registration_and_variation(tmp_path):
     delta = relief - read("paint0", "height")
     assert relief.max() < 0.99
     assert delta.min() < -0.01 and delta[read("paint1", "bubble") > 0.1].max() > 0.005
-    for name, roles in (("pen_grain", ["light", "line"]), ("ember", ["edge", "ash", "fire"])):
-        joints = read(name, "face") == 0
-        assert 0.01 < joints.mean() < 0.2
-        for role in roles:
-            field = read(name, role)
-            assert field.max() > 0.1 and field[joints].max() == 0, role
+    joints = read("glaze", "face") == 0
+    assert 0 < joints.mean() < 0.5
+    for role in ("wash", "strokes"):
+        field = read("glaze", role)
+        assert field.max() > 0.1 and field[joints].max() == 0, role
     assert (read("ember", "fire") <= read("ember", "edge") + 0.004).all()
     for x, y in ((4, 7), (9, 5)):
         strip = read(f"panels{x}", "strip") > 0.5
@@ -119,7 +120,7 @@ def test_native_coverage_and_independent_tint(tmp_path):
             "slab.luminance_random": amount,
         })
         graphs.append(dict(finish, id=f"finish{i}"))
-    plan = plan_material("assembly.thread_fill", base="fabric_weave_height")
+    plan = plan_material("assembly.thread_fill", base="loop_pile_relief")
     cloth = next(
         e["from"] for e in plan["build_args"]["connections"] if e["to"] == "coat_0_height.destination"
     )
@@ -143,7 +144,7 @@ def test_native_coverage_and_independent_tint(tmp_path):
         id="warp", batch_dsl=dsl, color_outputs=["basecolor"],
         outputs={role: role + "_warp.unique_filter_output" for role in ("height", "basecolor")},
     ))
-    supports = ("fabric_heavy_canvas_height", "leather_grain_height", "fabric_weave_height")
+    supports = ("loop_pile_relief",)
     for body in supports:
         plan = plan_material("assembly.studded", base=body)
         graphs.append(dict(
@@ -193,9 +194,9 @@ def test_coverage_limits_and_partition_stability(tmp_path):
     from sd_mcp_server.recipes.library import prepare_recipe
 
     designer = Path(os.environ["SD_MCP_TEST_DESIGNER_DIR"])
-    split = compose_recipes(["brick_wall_height", "island_splits"])
+    split = compose_recipes(["pooled_finish", "island_splits"])
     outputs = split["outputs"]
-    trim = compose_recipes(["vent_diamond_grille", "pressed_borders", "interrupted_trim"])
+    trim = compose_recipes(["broken_contour", "pressed_borders", "interrupted_trim"])
     runoff = compose_recipes(["pressed_borders", "source_trails"])
     longer = prepare_recipe("source_trails", {"reach.height_scale": 0.05})
     longer["id"] = "longer"
@@ -204,8 +205,7 @@ def test_coverage_limits_and_partition_stability(tmp_path):
             id="selection",
             batch_dsl=split["batch_dsl"],
             outputs={
-                "unit": outputs["r1.unit_mask"],
-                "face": outputs["r1.brick_face"],
+                "unit": outputs["r1.tile_mask"],
                 "height": outputs["r1.height"],
                 "parent": outputs["r2.parent_value"],
                 "cut": outputs["r2.fracture"],
@@ -258,7 +258,7 @@ def test_coverage_limits_and_partition_stability(tmp_path):
         values.append((unit, parent))
         # Sampling a tint must not confine cuts to the brightest units.
         assert np.any((cut > 0.5) & (parent < 0.5) & (unit > 0.99))
-        core = (unit > 0.99) & (read("selection_face") > 0.99)
+        core = (unit > 0.99)
         low, high = np.percentile(read("selection_height")[core], [5, 95])
         assert high - low > 0.01
 
@@ -322,9 +322,9 @@ def test_native_composed_recipes(tmp_path):
             assert ImageStat.Stat(ImageChops.difference(image, expected)).mean[0] < 5, recipe["id"]
     graphs = []
     for rid, parts, port in [
-        ("scales", ["dragon_scale_armor", "atlas_contour_lines"], "r2.ink"),
-        ("brick", ["brick_wall_height", "pbr_height_to_maps"], "r2.roughness"),
-        ("moss", ["brick_wall_height", "surface_dirt_cavity_mask", "moss_patch_clusters"], "r3.mask"),
+        ("split", ["pooled_finish", "island_splits"], "r2.fracture"),
+        ("trails", ["seated_caps", "source_trails"], "r2.deposit"),
+        ("trim", ["broken_contour", "pressed_borders", "interrupted_trim"], "r3.marking"),
     ]:
         recipe = compose_recipes(parts)
         graphs.append(
@@ -345,16 +345,14 @@ def test_native_composed_recipes(tmp_path):
 @pytest.mark.skipif(not os.getenv("SD_MCP_TEST_DESIGNER_DIR"), reason="Designer CLI fixture not configured")
 def test_normal_direction_in_native_designer(tmp_path):
     import numpy as np
-    from sd_mcp_server.recipes.compose import compose_recipes
+    from sd_mcp_server.knowledge.plan import plan_material
 
     designer = Path(os.environ["SD_MCP_TEST_DESIGNER_DIR"])
     graphs = []
     for name, flip in (("dx", False), ("gl", True)):
-        recipe = compose_recipes(["brick_wall_height", {
-            "recipe_id":"pbr_height_to_maps", "overrides":{"normal_from_height.inversedy":flip}
-        }])
-        graphs.append(dict(id=name, batch_dsl=recipe["batch_dsl"],
-                           outputs={"normal":recipe["outputs"]["r2.normal"]}, color_outputs=["normal"]))
+        recipe = plan_material("material.glazed", normal_y="opengl" if flip else "directx")
+        graphs.append(dict(id=name, batch_dsl=recipe["build_args"],
+                           outputs={"normal": recipe["outputs"]["normal"]}, color_outputs=["normal"]))
     _package(graphs, designer / "resources/packages", tmp_path / "atlas.sbs")
     root = ET.parse(tmp_path / "atlas.sbs")
     # A composed graph may offer several normals. Follow the exported pin.

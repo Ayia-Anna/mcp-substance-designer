@@ -353,65 +353,28 @@ async def test_sd_sat_batch_render_tool_probe_works_offline(tmp_path: Path) -> N
 @pytest.mark.asyncio
 async def test_material_recipes_list_get_and_compile_cleanly(tmp_path: Path) -> None:
     all_recipes = list_recipes()
-    assert len(all_recipes) >= 40
     categories = list_recipe_categories()
-    assert set(categories) >= {
-        "stylized", "industrial", "finishes", "effects", "organic",
-        "fabric",
-        "masonry",
-        "metal",
-        "pbr_utility",
-        "terrain",
-        "wall",
-        "wood",
-    }
-    ids = {r["id"] for r in all_recipes}
-    assert {
-        "pbr_height_to_maps",
-        "pbr_height_to_ao_curvature",
-        "surface_dirt_cavity_mask",
-        "brick_wall_height",
-        "cobblestone_paving_height",
-        "stone_wall_blocks_height",
-        "wood_planks_height",
-        "wood_bark_height",
-        "metal_edge_wear_mask",
-        "brushed_metal_anisotropy",
-        "metal_rust_patina_mask",
-        "fabric_weave_height",
-        "fabric_heavy_canvas_height",
-        "leather_grain_height",
-        "terrain_erosion_height",
-        "sand_dunes_ripples_height",
-        "cracked_mud_ground_height",
-        "plaster_stucco_wall_height",
-        "poured_concrete_wall_height",
-        "ceramic_wall_tiles_height",
-    } <= ids
-
-    assert sum(categories.values()) == len(ids)
-    assert {r["id"] for r in list_recipes(query="风格化 发光")} >= {"lava_emissive_fissures"}
-    assert list_recipes(query="金属磨损")[0]["id"] == "metal_edge_wear_mask"
-    assert list_recipes(query="LOW poly")[0]["id"] == "facet_crystal_planes"
+    assert sum(categories.values()) == len(all_recipes)
+    assert set(categories) >= {"wood", "terrain", "fabric", "masonry", "effects", "finishes"}
+    assert {"pooled_finish", "source_trails", "interrupted_trim"} <= {r["id"] for r in all_recipes}
+    assert list_recipes(query="局部流痕")[0]["id"] == "source_trails"
+    assert list_recipes(query="LOOP pile")[0]["id"] == "loop_pile_relief"
     # Filter by category, difficulty, and query
     masonry = list_recipes(category="masonry")
     assert len(masonry) == categories["masonry"]
     assert all(row["category"] == "masonry" for row in masonry)
-    assert {"brick_wall_height", "stone_wall_blocks_height", "cobblestone_paving_height"} <= {
-        row["id"] for row in masonry
-    }
-    assert len(list_recipes(category="wall")) == 3
-    assert len(list_recipes(difficulty="advanced")) >= 1
-    assert len(list_recipes(query="curvature")) >= 1
-    assert len(list_recipes(query="concrete")) >= 1
+    assert {"pooled_finish", "fluted_courses"} <= {row["id"] for row in masonry}
+    assert list_recipes(difficulty="intermediate")
+    assert not list_recipes(difficulty="unknown")
+    assert list_recipes(query="grain")
 
-    # Verify atomic recipe compiles with zero conflicts and zero unverified items even offline
     catalog = NodeCatalog(tmp_path / "cat_state")
     empty_summary = {"graph_id": "g_test", "revision": "rev_0", "nodes": [], "connections": []}
 
-    atomic_rec = get_recipe("pbr_height_to_maps")
-    assert atomic_rec is not None
-    dsl = atomic_rec["batch_dsl"]
+    # Independently verify offline atomic compilation without any library packages.
+    dsl = {"nodes": [{"ref": "source", "type": "sbs::compositing::uniform"},
+                     {"ref": "n", "type": "sbs::compositing::normal"}],
+           "connections": [{"from": "source.unique_filter_output", "to": "n.input1"}]}
     plan = compile_batch_plan(
         nodes=dsl["nodes"],
         connections=dsl["connections"],
@@ -470,20 +433,19 @@ async def test_material_recipes_list_get_and_compile_cleanly(tmp_path: Path) -> 
     cfg = ServerConfig(state_dir=tmp_path / "state")
     mcp, client = create_server(cfg)
     try:
-        matches = _parse_text(await mcp.call_tool("sd_list_recipes", {"query": "蜂窝"}))
-        assert matches["recipes"][0]["id"] == "hex_energy_shield"
+        matches = _parse_text(await mcp.call_tool("sd_list_recipes", {"query": "木结"}))
+        assert matches["recipes"][0]["id"] == "grain_deflection"
         listed = _parse_text(await mcp.call_tool("sd_list_recipes", {"category": "wood"}))
         assert listed["count"] == categories["wood"]
         assert {r["id"] for r in listed["recipes"]} == {
             r["id"] for r in all_recipes if r["category"] == "wood"
         }
-        assert listed["categories"]["wall"] == 3
+        assert listed["categories"] == categories
+        unknown = _parse_text(await mcp.call_tool("sd_list_recipes", {"category": "unknown"}))
+        assert unknown["count"] == 0
 
-        wall_listed = _parse_text(await mcp.call_tool("sd_list_recipes", {"category": "wall"}))
-        assert wall_listed["count"] == 3
-
-        got = _parse_text(await mcp.call_tool("sd_get_recipe", {"recipe_id": "poured_concrete_wall_height"}))
-        assert got["id"] == "poured_concrete_wall_height"
+        got = _parse_text(await mcp.call_tool("sd_get_recipe", {"recipe_id": "pooled_finish"}))
+        assert got["id"] == "pooled_finish"
         assert got["license"] == "MIT"
         assert len(got["tunable_parameters"]) >= 3
 

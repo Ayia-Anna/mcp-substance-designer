@@ -366,7 +366,7 @@ async def test_stdio_roundtrip_against_live_bridge(tmp_path: Path) -> None:
                     assert len(tools) == 32 and "sd_save_package" not in tools
                     for key in ("sd_search_knowledge", "sd_get_material_guide", "sd_plan_material"):
                         assert tools[key].annotations.read_only_hint
-                    draft = await client.call_tool("sd_plan_material", {"id": "material.wet_plaster", "detail":"full"})
+                    draft = await client.call_tool("sd_plan_material", {"id": "material.painted_tile", "detail":"full"})
                     assert draft.structured_content["build_args"]["dry_run"]
                     assert "sd_close_home_screen" in tools
                     made = await client.call_tool(
@@ -376,19 +376,27 @@ async def test_stdio_roundtrip_against_live_bridge(tmp_path: Path) -> None:
                     data = made.structured_content
                     assert data == _parse_text_result(made)
                     assert data["instance_id"] == plugin["instance_id"]
-                    query = await client.call_tool("sd_list_recipes", {"query":"高度转贴图","limit":1})
+                    query = await client.call_tool("sd_list_recipes", {"query":"木结","limit":1})
                     recipe_id = query.structured_content["recipes"][0]["id"]
-                    assert recipe_id == "pbr_height_to_maps"
+                    assert recipe_id == "grain_deflection"
                     summary = await client.call_tool("sd_get_recipe", {"recipe_id":recipe_id,"detail":"summary"})
                     assert "batch_dsl" not in summary.structured_content
                     args = {"recipe_id":recipe_id,"graph_id":data["graph_id"],"expected_revision":data["revision"],
-                            "overrides":{"normal_from_height.intensity": 3.5}}
+                            "overrides":{"eyes.random_mask": 0.4}}
                     plan = await client.call_tool("sd_apply_recipe", args)
-                    assert plan.structured_content["dry_run"] and plan.structured_content["valid"]
-                    committed = await client.call_tool(
-                        "sd_apply_recipe", {**args,"dry_run":False,"operation_id":"wire-recipe"}
+                    assert plan.structured_content["dry_run"]
+                    # The isolated server has no refreshed package catalog.
+                    assert not plan.structured_content["valid"] and plan.structured_content["unverified_items"]
+                    blocked = await client.call_tool(
+                        "sd_apply_recipe", {**args, "dry_run": False, "operation_id": "unverified"}
                     )
-                    assert committed.structured_content["outputs"]["normal"].startswith("existing:")
+                    assert blocked.is_error
+                    committed = await client.call_tool("sd_build_graph_batch", {
+                        "graph_id": data["graph_id"], "expected_revision": data["revision"],
+                        "nodes": [{"ref": "n", "type": "sbs::compositing::uniform"}],
+                        "connections": [], "dry_run": False, "operation_id": "wire-node",
+                    })
+                    assert committed.structured_content["created_nodes"]["n"]
                     assert committed.structured_content == _parse_text_result(committed)
                     failed = await client.call_tool(
                         "sd_create_node",

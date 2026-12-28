@@ -36,17 +36,17 @@ async def test_material_profile_intersects_enabled_toolsets(tmp_path, toolsets):
         else:
             assert tools == server.MATERIAL_TOOLS and len(tools) == 18
         assert [p.name for p in await mcp.list_prompts()] == ["plan_material_preset"]
-        plan = await mcp.call_tool("sd_plan_material", {"id": "material.plaster"})
+        plan = await mcp.call_tool("sd_plan_material", {"id": "material.glazed"})
         assert (
             not plan.is_error
-            and plan.structured_content["apply_args"]["recipe_id"] == "material.plaster"
+            and plan.structured_content["apply_args"]["recipe_id"] == "material.glazed"
         )
     finally:
         client.close_all()
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("recipe_id", ["material.wet_plaster", "assembly.wet"])
+@pytest.mark.parametrize("recipe_id", ["material.painted_tile", "assembly.wash"])
 async def test_apply_material(tmp_path, monkeypatch, recipe_id):
     catalog = NodeCatalog(tmp_path / "catalog")
     packages = os.environ.get("SD_MCP_TEST_PACKAGES")
@@ -105,11 +105,11 @@ async def test_apply_material(tmp_path, monkeypatch, recipe_id):
             "id": recipe_id,
             "output_nodes": outputs,
             "normal_y": "opengl",
-            "base": "plaster_stucco_wall_height",
+            "base": "pooled_finish",
             "strength": 0.75,
             "color": [0.4, 0.32, 0.26],
             "color_space": "linear",
-            "overrides": {"body": {"plaster_grit_mix.opacity_value": 0.10}},
+            "overrides": {"body": {"mix_10.opacity_value": 0.10}},
         }
         short = await run("sd_plan_material", options)
         assert short["next_tool"] == "sd_apply_recipe" and "build_args" not in short

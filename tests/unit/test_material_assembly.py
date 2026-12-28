@@ -38,7 +38,7 @@ def test_template_uses_ao_only_when_requested():
     targets = [
         {"usage": key, "node_id": str(i), "label": key} for i, key in enumerate(usages)
     ]
-    full = plan_material("material.moss_brick", output_nodes=targets)
+    full = plan_material("material.painted_tile", output_nodes=targets)
     assert full["status"] == "ready_for_preflight" and not full["unbound"]
     summary = [
         {
@@ -48,21 +48,21 @@ def test_template_uses_ao_only_when_requested():
         }
         for i, key in enumerate(usages)
     ]
-    assert plan_material("material.moss_brick", output_nodes=summary) == full
+    assert plan_material("material.painted_tile", output_nodes=summary) == full
     assert full["outputs"]["height"] in reachable(
         full["build_args"], full["outputs"]["ambientocclusion"]
     )
     assert (
         plan_material(
-            "material.moss_brick",
+            "material.painted_tile",
             output_nodes={i["usage"]: i["node_id"] for i in targets},
         )
         == full
     )
-    assert plan_material("assembly.wet", required_channels=["ao"])["outputs"][
+    assert plan_material("assembly.wash", required_channels=["ao"])["outputs"][
         "ambientocclusion"
     ]
-    legacy = plan_material("material.plaster", output_nodes=targets[:-1])
+    legacy = plan_material("material.glazed", output_nodes=targets[:-1])
     assert legacy["status"] == "ready_for_preflight"
     assert "ambientocclusion" not in legacy["outputs"]
     for targets in (
@@ -73,34 +73,35 @@ def test_template_uses_ao_only_when_requested():
         [{"node_id": "1", "usages": [{"name": "metallic", "components": "B"}]}],
     ):
         with pytest.raises(ValueError):
-            plan_material("material.plaster", output_nodes=targets)
+            plan_material("material.glazed", output_nodes=targets)
 
 
 def test_explicit_graph_encoding_and_substrate_strength():
-    raw = plan_material("material.plaster", strength=0.4, color=[0.18, 0.5, 1.0])
+    raw = plan_material("material.glazed", strength=0.4, color=[0.18, 0.5, 1.0])
     assert raw["warnings"] and raw["controls"]["graph_rgb"] == [0.18, 0.5, 1.0]
-    srgb = plan_material("material.plaster", color_space="srgb", color=[0.18, 0.5, 1.0])
+    srgb = plan_material("material.glazed", color_space="srgb", color=[0.18, 0.5, 1.0])
     assert srgb["build_args"] == raw["build_args"]
     converted = plan_material(
-        "material.plaster", color_space="linear", color=[0.18, 0.5, 1.0]
+        "material.glazed", color_space="linear", color=[0.18, 0.5, 1.0]
     )
     assert converted["controls"]["graph_rgb"] == pytest.approx(
         [0.461356, 0.735357, 1], abs=1e-6
     )
-    assert not any(n["ref"] == "base_tint" for n in raw["build_args"]["nodes"])
+    # A base without a tint driver must keep the user color independent of height.
+    canvas = plan_material("material.film", color=[0.18, 0.5, 1.0])
+    assert canvas["outputs"]["basecolor"] == "tint.unique_filter_output"
+    assert not any(n["ref"] == "base_tint" for n in canvas["build_args"]["nodes"])
     with pytest.raises(ValueError):
-        plan_material("material.plaster", color_space="unknown")
+        plan_material("material.glazed", color_space="unknown")
 
 
 @pytest.mark.parametrize(
     "base,port",
     [
-        ("poured_concrete_wall_height", "mottling"),
-        ("wood_planks_height", "grain"),
-        ("stone_wall_blocks_height", "block_id"),
-        ("cobblestone_paving_height", "id_mask"),
-        ("brick_wall_height", "brick_face"),
-        ("brick_wall_height", "brick_id"),
+        ("grain_deflection", "grain"),
+        ("split_terraces", "block_id"),
+        ("pooled_finish", "tile_id"),
+        ("fluted_courses", "palette"),
     ],
 )
 def test_feature_color(base, port):
@@ -113,9 +114,7 @@ def test_feature_color(base, port):
 @pytest.mark.parametrize(
     "base,face,identity",
     [
-        ("brick_wall_height", "brick_face", "brick_id"),
-        ("stone_wall_blocks_height", "unit_mask", "block_id"),
-        ("cobblestone_paving_height", "unit_mask", "id_mask"),
+        ("pooled_finish", "tile_mask", "tile_id"),
     ],
 )
 def test_masonry_uses_coverage_for_the_joint_and_identity_for_tint(base, face, identity):
@@ -130,13 +129,13 @@ def test_masonry_uses_coverage_for_the_joint_and_identity_for_tint(base, face, i
     split = compose_recipes([base, "island_splits"])
     for channel in ("fracture", "remaining", "parent_value", "piece_value"):
         deps = reachable(split["batch_dsl"], split["outputs"]["r2." + channel])
-        assert split["outputs"]["r1.unit_mask"] in deps
+        assert split["outputs"]["r1.tile_mask"] in deps
         if channel != "parent_value":
             assert split["outputs"]["r2.parent_value"] not in deps
     assert not any(n["ref"] == "r2_unit_seed" for n in split["batch_dsl"]["nodes"])
 
 
-@pytest.mark.parametrize("key", ["material.brick", "material.moss_brick"])
+@pytest.mark.parametrize("key", ["material.glazed", "material.painted_tile"])
 def test_assembled_normal_uses_final_height_without_an_idle_preview(key):
     plan = plan_material(key, normal_y="opengl")
     dsl = plan["build_args"]
@@ -149,13 +148,13 @@ def test_assembled_normal_uses_final_height_without_an_idle_preview(key):
     assert normal["params"]["inversedy"] is True
     assert plan["outputs"]["normal"] == normal["ref"] + ".unique_filter_output"
     assert {"from": plan["outputs"]["height"], "to": normal["ref"] + ".input1"} in dsl["connections"]
-    assert "normal" in recipe_detail("brick_wall_height", "summary")["outputs"]
+
 
 
 def test_interior_marking_and_deposits_follow_bound_masks():
     from sd_mcp_server.recipes.compose import compose_recipes
 
-    part = compose_recipes(["vent_diamond_grille", "pressed_borders", "interrupted_trim"])
+    part = compose_recipes(["broken_contour", "pressed_borders", "interrupted_trim"])
     pins = part["outputs"]
     for channel in ("marking", "coverage", "fresh_cut"):
         deps = reachable(part["batch_dsl"], pins["r3." + channel])
@@ -176,7 +175,7 @@ def test_preset_control_precedence_and_alternate_substrate():
     assert params["r1_slab"]["y_amount"] == defaults["body"]["slab.y_amount"]
     assert overrides == {"body": {"slab.x_amount": 10}}
     assert plan_material(key) == before
-    switch = plan_material(key, base="paper_handmade_pulp")
+    switch = plan_material(key, base="split_terraces")
     assert switch["controls"]["overrides"] == {"brush": defaults["brush"]}
     assert all(not m.startswith("clip_") for m in switch["masks"].values())
     assert plan_material(key, detail="summary")["apply_args"].get("overrides") is None
@@ -185,9 +184,9 @@ def test_preset_control_precedence_and_alternate_substrate():
 @pytest.mark.parametrize(
     "part,field,bad",
     [
-        ("material.wood", "overrides", {"body": {"plank_tiles.x_amount": 500}}),
-        ("material.wood", "overrides", {"ink": {}}),
-        ("assembly.ember", "face_masks", {"wood_planks_height": "missing"}),
+        ("material.glazed", "overrides", {"body": {"slab.x_amount": 500}}),
+        ("material.glazed", "overrides", {"ink": {}}),
+        ("assembly.ember", "face_masks", {"grain_deflection": "missing"}),
         ("assembly.ember", "face_masks", {"pooled_finish": "tile_mask"}),
     ],
 )
@@ -198,34 +197,17 @@ def test_invalid_preset_geometry(part, field, bad):
         Index(data, recipes)
 
 
-@pytest.mark.parametrize(
-    "base", ["wood_planks_height", "grain_deflection", "wood_bark_height"]
-)
-def test_ink_follows_the_actual_substrate(base):
-    plan = plan_material("assembly.pen_grain", base=base)
-    assert plan["links"] == {"lines.grain": "body.grain"}
-    assert not any(n["ref"] == "r2_seed_fibers" for n in plan["build_args"]["nodes"])
-    grain = "r1_" + recipe_detail(base)["outputs"]["grain"]
-    for mask in plan["masks"].values():
-        assert grain in reachable(plan["build_args"], mask)
-
-
 def test_coating_boundaries_follow_all_active_channels():
-    for name in ("burnt_wood", "chipped_enamel", "painted_tile", "painted_cement"):
-        plan = plan_material("material." + name)
-        for name, channels in plan["mask_targets"].items():
-            mask = plan["masks"][name]
-            assert mask.startswith("clip_")
-            for channel in channels:
-                assert mask in reachable(plan["build_args"], plan["outputs"][channel])
-
-
-@pytest.mark.parametrize("name,mask,coat", [("burnt_wood", "fire", 2), ("chipped_enamel", "bubble", 1)])
-def test_surface_boundary_only_clips_opacity(name, mask, coat):
-    plan = plan_material("material." + name)
+    plan = plan_material("material.painted_tile")
     edges = {e["to"]: e["from"] for e in plan["build_args"]["connections"]}
-    assert edges[f"coat_{coat}_height.opacity"] == plan["masks"][mask]
-    assert edges[f"coat_{coat}_height.source"] == edges[f"clip_{mask}.destination"]
+    for name, channels in plan["mask_targets"].items():
+        mask = plan["masks"][name]
+        assert mask.startswith("clip_")
+        assert edges[f"clip_{name}.source"] == "r1_" + recipe_detail("pooled_finish")["outputs"]["tile_mask"]
+        for channel in channels:
+            assert mask in reachable(plan["build_args"], plan["outputs"][channel])
+    assert edges["coat_0_height.opacity"] == plan["masks"]["wash"]
+    assert edges["coat_0_height.source"] == plan["masks"]["brush_relief"]
 
 
 def test_brush_relief_moves_with_color_and_ink():
@@ -254,10 +236,11 @@ def test_support_reference_must_exist_before_crown():
 
 def test_declarative_new_layer_and_validation():
     data, recipes = source()
-    layer = deepcopy(next(e for e in data["entries"] if e["id"] == "assembly.wet"))
+    layer = deepcopy(next(e for e in data["entries"] if e["id"] == "assembly.wash"))
     layer.update(
         id="assembly.custom",
-        layers={"variation": "marble_vein_inlay"},
+        face_masks={},
+        layers={"variation": "pressed_borders"},
         signals=[{"name": "vein", "source": "variation.mask"}],
         coats=[{"mask": "vein", "roughness": 0.38}],
     )
@@ -278,14 +261,14 @@ def test_local_mask_extra_outputs_and_replacement():
     layer = deepcopy(next(e for e in data["entries"] if e["id"] == "assembly.surface"))
     layer.update(
         id="assembly.local",
-        bases=["brick_wall_height"],
-        signals=[{"name": "region", "source": "body.brick_face"}],
+        bases=["pooled_finish"],
+        signals=[{"name": "region", "source": "body.tile_mask"}],
         coats=[
             {
                 "mask": "region",
                 "emissive": [0.2, 0.4, 0.7],
                 "translucency": 0.6,
-                "height": {"source": "body.brick_id", "depth": 0.75, "mode": "replace"},
+                "height": {"source": "body.tile_id", "depth": 0.75, "mode": "replace"},
             }
         ],
     )

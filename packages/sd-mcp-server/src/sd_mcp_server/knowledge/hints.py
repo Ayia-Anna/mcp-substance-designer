@@ -75,8 +75,6 @@ def composition(report, recipe, isolated):
     parts = recipe.get("parts", {})
     if isolated:
         signals["binding"] = "independent:" + ",".join(isolated)
-    if any(parts[name] == "rain_runoff_mask" for name in isolated):
-        signals["wet"] = "wet_mask_not_consumed"
     if sum(k.endswith(".roughness") for k in recipe["outputs"]) > 1:
         signals["binding"] = "multiple_roughness_sources"
     if signals:
