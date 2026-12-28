@@ -164,6 +164,27 @@ def test_interior_marking_and_deposits_follow_bound_masks():
     assert pins["r1.mask"] in reachable(run["batch_dsl"], pins["r2.deposit"])
 
 
+@pytest.mark.parametrize("source", ["seated_caps", "cupped_lobes"])
+def test_outer_band_subtracts_body_before_applying_upper_opacity(source):
+    from sd_mcp_server.recipes.compose import compose_recipes
+
+    plan = compose_recipes([source, "broken_contour", "outside_band"])
+    assert plan["links"] == {"r3.mask": "r1.mask", "r3.opacity": "r2.opacity"}
+    dsl, pins = plan["batch_dsl"], plan["outputs"]
+    nodes = {n["ref"]: n["params"] for n in dsl["nodes"]}
+    assert not {"r3_shapes", "r3_clear"} & nodes.keys()
+    inputs = {edge["to"]: edge["from"] for edge in dsl["connections"]}
+    assert inputs["r3_excess.destination"] == "r3_spread.unique_filter_output"
+    assert inputs["r3_excess.source"] == inputs["r3_spread.input1"]
+    assert nodes["r3_excess"]["blendingmode"] == 2
+    assert nodes["r3_visible"]["blendingmode"] == 3
+    assert nodes["r3_uncovered"]["leveloutlow"] == 1
+    assert nodes["r3_uncovered"]["levelouthigh"] == 0
+    raw = reachable(dsl, pins["r3.unclipped"])
+    assert pins["r1.mask"] in raw and pins["r2.opacity"] not in raw
+    assert {pins["r2.opacity"], pins["r3.unclipped"]} <= reachable(dsl, pins["r3.band"])
+
+
 def test_preset_control_precedence_and_alternate_substrate():
     key = "material.painted_tile"
     before = plan_material(key)

@@ -188,6 +188,49 @@ def test_native_coverage_and_independent_tint(tmp_path):
 
 
 @pytest.mark.skipif(not os.getenv("SD_MCP_TEST_DESIGNER_DIR"), reason="Designer CLI fixture not configured")
+def test_local_finish_weights_on_external_fields(tmp_path):
+    import numpy as np
+    from sd_mcp_server.recipes.compose import compose_recipes
+
+    designer = Path(os.environ["SD_MCP_TEST_DESIGNER_DIR"])
+    polish = compose_recipes(
+        ["pooled_finish", "seated_caps", "crest_polish"], links={"r3.height": "r1.height"}
+    )
+    half_cut = {"recipe_id": "through_cut", "overrides": {"opening.levelouthigh": 0.5}}
+    cut = compose_recipes(["banded_stock", "broken_contour", half_cut], links={"r3.height": "r2.height"})
+    graphs = []
+    for key, recipe, ports in [
+        ("finish", polish, ["r1.height", "r1.roughness", "r2.mask", "r3.wear", "r3.roughness"]),
+        ("cut", cut, ["r2.height", "r2.opacity", "r1.fracture", "r3.coverage", "r3.height"]),
+    ]:
+        outputs = {port.replace(".", "_"): recipe["outputs"][port] for port in ports}
+        if key == "finish":
+            outputs["mean"] = "r3_average.unique_filter_output"
+        graphs.append(dict(id=key, batch_dsl=recipe["batch_dsl"], outputs=outputs))
+    _package(graphs, designer / "resources/packages", tmp_path / "atlas.sbs")
+    sat = SATBackend(allowed_roots=[tmp_path], sat_dir=designer)
+    cooked = sat.cook_sbs_to_sbsar(sbs_path="atlas.sbs", output_dir=".")
+    sat.render_sbsar_variants(sbsar_path=cooked["output_sbsar"], output_dir=".", output_size_log2=9)
+
+    def read(name):
+        with Image.open(tmp_path / "default" / f"atlas_{name}.png") as image:
+            return np.asarray(image, dtype=float) / (65535 if image.mode.startswith("I") else 255)
+
+    peak = np.clip((read("finish_r1_height") - read("finish_mean")) / 0.086, 0, 1)
+    wear = read("finish_r3_wear")
+    mask = read("finish_r2_mask")
+    assert wear.max() > 0.1 and np.all(wear[mask == 0] == 0)
+    np.testing.assert_allclose(wear, peak * mask, atol=0.005)
+    rough = read("finish_r1_roughness")
+    np.testing.assert_allclose(read("finish_r3_roughness"), rough * (1 - 0.36 * wear), atol=0.005)
+    opacity, opening = read("cut_r2_opacity"), 0.5 * read("cut_r1_fracture")
+    assert np.any((opacity > 0.1) & (opening > 0.1) & (opening < 0.9))
+    np.testing.assert_allclose(read("cut_r3_coverage"), opacity * (1 - opening), atol=0.005)
+    height = read("cut_r2_height")
+    np.testing.assert_allclose(read("cut_r3_height"), np.maximum(height - 0.11 * opening, 0), atol=0.005)
+
+
+@pytest.mark.skipif(not os.getenv("SD_MCP_TEST_DESIGNER_DIR"), reason="Designer CLI fixture not configured")
 def test_coverage_limits_and_partition_stability(tmp_path):
     import numpy as np
     from sd_mcp_server.recipes.compose import compose_recipes
@@ -198,6 +241,7 @@ def test_coverage_limits_and_partition_stability(tmp_path):
     outputs = split["outputs"]
     trim = compose_recipes(["broken_contour", "pressed_borders", "interrupted_trim"])
     runoff = compose_recipes(["pressed_borders", "source_trails"])
+    edge = compose_recipes(["seated_caps", "broken_contour", "outside_band"])
     longer = prepare_recipe("source_trails", {"reach.height_scale": 0.05})
     longer["id"] = "longer"
     graphs = [
@@ -227,6 +271,17 @@ def test_coverage_limits_and_partition_stability(tmp_path):
                 "original": runoff["outputs"]["r1.mask"],
                 "source": runoff["outputs"]["r2.emitter"],
                 "deposit": runoff["outputs"]["r2.deposit"],
+            },
+        ),
+        dict(
+            id="outside",
+            batch_dsl=edge["batch_dsl"],
+            outputs={
+                "body": edge["outputs"]["r1.mask"],
+                "cover": edge["outputs"]["r2.opacity"],
+                "spread": "r3_spread.unique_filter_output",
+                "raw": edge["outputs"]["r3.unclipped"],
+                "visible": edge["outputs"]["r3.band"],
             },
         ),
         prepare_recipe("source_trails", {}),
@@ -274,6 +329,14 @@ def test_coverage_limits_and_partition_stability(tmp_path):
         trail = read("runoff_deposit")
         assert trail.max() > 0.1 and np.max(trail + source) < 1.005
         assert read("longer_deposit").mean() > read("source_trails_deposit").mean() + 0.001
+
+        body, cover = read("outside_body"), read("outside_cover")
+        raw = np.maximum(read("outside_spread") - body, 0)
+        visible = read("outside_visible")
+        assert np.any((raw > 0.05) & (cover > 0.1) & (cover < 0.9))
+        assert visible.max() > 0.1 and visible[body == 1].max() == 0
+        assert np.max(np.abs(read("outside_raw") - raw)) < 0.005
+        assert np.max(np.abs(visible - 0.8 * raw * (1 - cover))) < 0.005
 
     (u, ids), (large_u, large_ids) = values
     interior = (u > 0.99) & (large_u.reshape(512, 2, 512, 2).min((1, 3)) > 0.99)

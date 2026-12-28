@@ -142,5 +142,23 @@
     "sample_height": null,
     "fingerprint": "532cc341f5fdfa8c62adf3f233b90a6476a9cfdd3749666a373f7cdf315416d8",
     "sha256": "266eeb3a6833562b9913071590c3baa0f994cc4cd066846c5b5d82896c9a65ec"
+  },
+  "outside_band": {
+    "port": "band",
+    "sample_height": null,
+    "fingerprint": "adffbeddb475e851ed52d0ee550a6bbce6f0d086cb172795a4715d69ac4d440a",
+    "sha256": "83590354b1cf3ae832527f262b76fd93abd2c5c58be87fd2bb093165a4faebdd"
+  },
+  "crest_polish": {
+    "port": "wear",
+    "sample_height": null,
+    "fingerprint": "836c00ead336580ec5abc49eaa1982d619092e9a1ba9b3d55912c11567613557",
+    "sha256": "141b5c6293dc6d782e3fbcc45181d66d5e817de1e014c3f1ad4bbe555260ae1e"
+  },
+  "through_cut": {
+    "port": "coverage",
+    "sample_height": null,
+    "fingerprint": "c2f1facc7a4c78d9a13cd9718329379feda30eeb2266ad65904471552dabff10",
+    "sha256": "4aa5ec793b70f25899b62ae7310ec7259e72dfe0abc69e498ee899a80cc745e3"
   }
 }

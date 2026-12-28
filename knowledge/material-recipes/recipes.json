@@ -3711,6 +3711,340 @@
           {"from": "range_10.unique_filter_output", "to": "mix_11.source"}
         ]
       }
+    },
+    {
+      "id": "outside_band",
+      "revision": 1,
+      "links": ["technique.cells", "technique.fringe", "technique.mask", "technique.obstacle"],
+      "title": "Occlusion-aware Outer Band",
+      "aliases": ["外侧接触带", "外缘遮罩", "外环遮罩", "遮挡裁切", "outer contact band"],
+      "category": "finishes",
+      "tags": ["outer band", "falloff", "occlusion mask", "silhouette"],
+      "difficulty": "intermediate",
+      "uses_library_nodes": true,
+      "description": "Use a linear 0..1 object mask and optional upper-layer opacity. White opacity hides the band. Positive blur residuals follow the outer edge. Use as a local blend weight, separate from ambient occlusion.",
+      "tunable_parameters": [
+        {
+          "node_ref": "spread",
+          "param": "intensity",
+          "role": "Blur intensity in Designer units. Check the width at the target scale.",
+          "suggested_range": [1.0, 12.0]
+        },
+        {
+          "node_ref": "strength",
+          "param": "levelouthigh",
+          "role": "Linear gain after occlusion. Zero disables the visible band.",
+          "suggested_range": [0.0, 1.0]
+        }
+      ],
+      "inputs": {
+        "mask": {"pin": "outline.input1", "replace": "shapes"},
+        "opacity": {"pin": "uncovered.input1", "replace": "clear"}
+      },
+      "outputs": {
+        "band": "strength.unique_filter_output",
+        "unclipped": "excess.unique_filter_output"
+      },
+      "recommended_wiring": {
+        "band_out": "strength.unique_filter_output -> visible transition weight (linear 0..1)",
+        "unclipped_out": "excess.unique_filter_output -> positive difference before occlusion and gain (linear 0..1)"
+      },
+      "batch_dsl": {
+        "auto_layout": true,
+        "undo_label": "Recipe: Occlusion-aware Outer Band",
+        "frame": {
+          "title": "Occlusion-aware Outer Band",
+          "description": "Use a linear 0..1 object mask and optional upper-layer opacity. White opacity hides the band. Positive blur residuals follow the outer edge. Use as a local blend weight, separate from ambient occlusion.",
+          "color": [0.22, 0.34, 0.41, 0.4]
+        },
+        "nodes": [
+          {
+            "ref": "shapes",
+            "type": "library://builtin/pattern_tile_generator.sbs#tile_generator",
+            "params": {"x_amount": 5, "y_amount": 3, "pattern": 9, "size_mode": 1, "pattern_size": [0.69, 0.51], "position_offset": 0.45, "blending_mode": 2}
+          },
+          {
+            "ref": "outline",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "clear",
+            "type": "sbs::compositing::uniform",
+            "params": {"colorswitch": false, "outputcolor": [0.0, 0.0, 0.0, 1.0]}
+          },
+          {
+            "ref": "uncovered",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 1.0, "levelouthigh": 0.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "spread",
+            "type": "sbs::compositing::blur",
+            "params": {"intensity": 5.0}
+          },
+          {
+            "ref": "excess",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 2, "opacitymult": 1.0}
+          },
+          {
+            "ref": "visible",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacitymult": 1.0}
+          },
+          {
+            "ref": "strength",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 0.8, "levelinlow": 0.0, "levelinhigh": 1.0}
+          }
+        ],
+        "connections": [
+          {"from": "shapes.output", "to": "outline.input1"},
+          {"from": "clear.unique_filter_output", "to": "uncovered.input1"},
+          {"from": "outline.unique_filter_output", "to": "spread.input1"},
+          {"from": "spread.unique_filter_output", "to": "excess.destination"},
+          {"from": "outline.unique_filter_output", "to": "excess.source"},
+          {"from": "excess.unique_filter_output", "to": "visible.destination"},
+          {"from": "uncovered.unique_filter_output", "to": "visible.source"},
+          {"from": "visible.unique_filter_output", "to": "strength.input1"}
+        ]
+      }
+    },
+    {
+      "id": "crest_polish",
+      "revision": 1,
+      "links": ["technique.cells", "technique.mask", "technique.relief", "technique.rough"],
+      "title": "Local Crest Polish",
+      "aliases": ["凸点磨亮", "高点抛光", "凸峰磨损", "局部抛光"],
+      "category": "finishes",
+      "tags": ["crest wear", "selective polishing", "roughness reduction"],
+      "difficulty": "intermediate",
+      "uses_library_nodes": true,
+      "description": "Use linear 0..1 height, roughness and a white-to-allow mask. Positive height above a blurred neighborhood selects peaks. Multiply that response by the mask once, then reduce incoming roughness proportionally. Broad flat tops may respond only at their edges.",
+      "tunable_parameters": [
+        {
+          "node_ref": "average",
+          "param": "intensity",
+          "role": "Neighborhood blur in Designer units. Check against feature size.",
+          "suggested_range": [1.0, 10.0]
+        },
+        {
+          "node_ref": "peak",
+          "param": "levelinhigh",
+          "role": "Positive height difference for full response before masking.",
+          "suggested_range": [0.01, 0.5]
+        },
+        {
+          "node_ref": "polish",
+          "param": "opacitymult",
+          "role": "Fractional roughness reduction at full wear. Zero preserves roughness.",
+          "suggested_range": [0.0, 1.0]
+        }
+      ],
+      "inputs": {
+        "height": {"pin": "relief.input1", "replace": "bumps"},
+        "mask": {"pin": "region.input1", "replace": "all"},
+        "roughness": {"pin": "finish.input1", "replace": "satin"}
+      },
+      "outputs": {
+        "wear": "exposed.unique_filter_output",
+        "roughness": "polish.unique_filter_output"
+      },
+      "recommended_wiring": {
+        "wear_out": "exposed.unique_filter_output -> masked peak response before strength (linear 0..1)",
+        "roughness_out": "polish.unique_filter_output -> adjusted surface roughness (linear 0..1)"
+      },
+      "batch_dsl": {
+        "auto_layout": true,
+        "undo_label": "Recipe: Local Crest Polish",
+        "frame": {
+          "title": "Local Crest Polish",
+          "description": "Use linear 0..1 height, roughness and a white-to-allow mask. Positive height above a blurred neighborhood selects peaks. Multiply that response by the mask once, then reduce incoming roughness proportionally. Broad flat tops may respond only at their edges.",
+          "color": [0.21, 0.36, 0.39, 0.4]
+        },
+        "nodes": [
+          {
+            "ref": "bumps",
+            "type": "library://builtin/pattern_tile_generator.sbs#tile_generator",
+            "params": {"x_amount": 6, "y_amount": 5, "pattern": 18, "size_mode": 1, "pattern_size": [0.84, 0.66], "position_offset": 0.5, "blending_mode": 2}
+          },
+          {
+            "ref": "relief",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "all",
+            "type": "sbs::compositing::uniform",
+            "params": {"colorswitch": false, "outputcolor": [1.0, 1.0, 1.0, 1.0]}
+          },
+          {
+            "ref": "region",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "satin",
+            "type": "sbs::compositing::uniform",
+            "params": {"colorswitch": false, "outputcolor": [0.62, 0.62, 0.62, 1.0]}
+          },
+          {
+            "ref": "finish",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "average",
+            "type": "sbs::compositing::blur",
+            "params": {"intensity": 3.0}
+          },
+          {
+            "ref": "residual",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 2, "opacitymult": 1.0}
+          },
+          {
+            "ref": "peak",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.0, "levelinhigh": 0.086}
+          },
+          {
+            "ref": "exposed",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacitymult": 1.0}
+          },
+          {
+            "ref": "smooth",
+            "type": "sbs::compositing::uniform",
+            "params": {"colorswitch": false, "outputcolor": [0.0, 0.0, 0.0, 1.0]}
+          },
+          {
+            "ref": "polish",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 0, "opacitymult": 0.36}
+          }
+        ],
+        "connections": [
+          {"from": "bumps.output", "to": "relief.input1"},
+          {"from": "all.unique_filter_output", "to": "region.input1"},
+          {"from": "satin.unique_filter_output", "to": "finish.input1"},
+          {"from": "relief.unique_filter_output", "to": "average.input1"},
+          {"from": "relief.unique_filter_output", "to": "residual.destination"},
+          {"from": "average.unique_filter_output", "to": "residual.source"},
+          {"from": "residual.unique_filter_output", "to": "peak.input1"},
+          {"from": "peak.unique_filter_output", "to": "exposed.destination"},
+          {"from": "region.unique_filter_output", "to": "exposed.source"},
+          {"from": "finish.unique_filter_output", "to": "polish.destination"},
+          {"from": "smooth.unique_filter_output", "to": "polish.source"},
+          {"from": "exposed.unique_filter_output", "to": "polish.opacity"}
+        ]
+      }
+    },
+    {
+      "id": "through_cut",
+      "revision": 1,
+      "links": ["technique.cells", "technique.decal", "technique.mask", "technique.relief"],
+      "title": "Through Cut",
+      "aliases": ["贯穿开口", "切穿涂层", "裂口裁漆", "贯穿裂缝"],
+      "category": "finishes",
+      "tags": ["coating break", "fracture transfer", "cut depth"],
+      "difficulty": "intermediate",
+      "uses_library_nodes": true,
+      "description": "Feed linear 0..1 substrate height, actual open fracture (white cuts) and original coating opacity. Lower height independently of the print and trim opacity with the same opening. Use zero depth on an already cut substrate. Partition guides and buried cracks must be converted to real openings first.",
+      "tunable_parameters": [
+        {
+          "node_ref": "opening",
+          "param": "levelouthigh",
+          "role": "Opening gain for both outputs. Zero bypasses the cut.",
+          "suggested_range": [0.0, 1.0]
+        },
+        {
+          "node_ref": "incise",
+          "param": "opacitymult",
+          "role": "Height removed at full opening in normalized units, limited by available height. Does not change coverage.",
+          "suggested_range": [0.0, 0.5]
+        }
+      ],
+      "inputs": {
+        "height": {"pin": "substrate.input1", "replace": "hills"},
+        "fracture": {"pin": "opening.input1", "replace": "slits"},
+        "opacity": {"pin": "print.input1", "replace": "labels"}
+      },
+      "outputs": {
+        "coverage": "retained.unique_filter_output",
+        "height": "incise.unique_filter_output"
+      },
+      "recommended_wiring": {
+        "coverage_out": "retained.unique_filter_output -> surviving coating weight for color, roughness and added thickness (linear 0..1)",
+        "height_out": "incise.unique_filter_output -> cut substrate before coating thickness (linear 0..1)"
+      },
+      "batch_dsl": {
+        "auto_layout": true,
+        "undo_label": "Recipe: Through Cut",
+        "frame": {
+          "title": "Through Cut",
+          "description": "Feed linear 0..1 substrate height, actual open fracture (white cuts) and original coating opacity. Lower height independently of the print and trim opacity with the same opening. Use zero depth on an already cut substrate. Partition guides and buried cracks must be converted to real openings first.",
+          "color": [0.21, 0.36, 0.39, 0.4]
+        },
+        "nodes": [
+          {
+            "ref": "hills",
+            "type": "library://builtin/noise_perlin_noise_v2.sbs#perlin_noise",
+            "params": {"scale": 4}
+          },
+          {
+            "ref": "substrate",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "slits",
+            "type": "library://builtin/pattern_tile_generator.sbs#tile_generator",
+            "params": {"x_amount": 3, "y_amount": 4, "pattern": 4, "size_mode": 1, "pattern_size": [0.11, 1.5], "rotation_random": 0.29, "position_random": [0.42, 0.2], "blending_mode": 2}
+          },
+          {
+            "ref": "opening",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "labels",
+            "type": "library://builtin/pattern_tile_generator.sbs#tile_generator",
+            "params": {"x_amount": 2, "y_amount": 3, "pattern": 9, "size_mode": 1, "pattern_size": [0.81, 0.72], "blending_mode": 2}
+          },
+          {
+            "ref": "print",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "incise",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 2, "opacitymult": 0.11}
+          },
+          {
+            "ref": "intact",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 1.0, "levelouthigh": 0.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "retained",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 3, "opacitymult": 1.0}
+          }
+        ],
+        "connections": [
+          {"from": "hills.output", "to": "substrate.input1"},
+          {"from": "slits.output", "to": "opening.input1"},
+          {"from": "labels.output", "to": "print.input1"},
+          {"from": "substrate.unique_filter_output", "to": "incise.destination"},
+          {"from": "opening.unique_filter_output", "to": "incise.source"},
+          {"from": "opening.unique_filter_output", "to": "intact.input1"},
+          {"from": "print.unique_filter_output", "to": "retained.destination"},
+          {"from": "intact.unique_filter_output", "to": "retained.source"}
+        ]
+      }
     }
   ]
 }

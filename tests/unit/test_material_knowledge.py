@@ -51,6 +51,23 @@ from scripts.check_knowledge import impact, source
         ("局部裂纹", "island_splits"),
         ("印边断开", "interrupted_trim"),
         ("局部流痕", "source_trails"),
+        ("外侧接触带", "outside_band"),
+        ("凸点磨亮", "crest_polish"),
+        ("贯穿开口", "through_cut"),
+        ("抛光遮罩", "diagnostic.polish"),
+        ("凸处发亮", "technique.rough"),
+        ("粒径级配", "technique.cells"),
+        ("exposed aggregate", "technique.coating"),
+        ("directional cracks", "diagnostic.fracture"),
+        ("paint bridges cracks", "diagnostic.marking"),
+        ("阴影穿透", "diagnostic.contact"),
+        ("叶片叠压", "technique.registration"),
+        ("坡度散布", "technique.reserve"),
+        ("散布越界", "technique.reserve"),
+        ("变形后错位", "technique.registration"),
+        ("切面发圆", "technique.cliff"),
+        ("分层粗糙度", "technique.rough"),
+        ("石块切面", "technique.cliff"),
         ("沿裂缝流下的雨水", "technique.wet"),
         ("刺绣织物", "material.needlework"),
         ("切面错台", "diagnostic.fracture"),
@@ -64,6 +81,31 @@ from scripts.check_knowledge import impact, source
 )
 def test_queries(query, expected):
     assert index().search(query)["results"][0]["id"] == expected
+
+
+def test_local_finishes_replace_only_their_declared_inputs():
+    polished = compose_recipes(["pooled_finish", "crest_polish"])
+    assert polished["links"] == {"r2.height": "r1.height", "r2.roughness": "r1.roughness"}
+    pins = polished["outputs"]
+    graph = polished["batch_dsl"]
+    assert pins["r1.height"] in reachable(graph, pins["r2.wear"])
+    assert pins["r1.roughness"] not in reachable(graph, pins["r2.wear"])
+    assert pins["r1.roughness"] in reachable(graph, pins["r2.roughness"])
+
+    cut = compose_recipes(
+        ["broken_contour", "banded_stock", "through_cut"], links={"r3.height": "r2.height"}
+    )
+    assert cut["links"] == {
+        "r3.height": "r2.height",
+        "r3.fracture": "r2.fracture",
+        "r3.opacity": "r1.opacity",
+    }
+    pins = cut["outputs"]
+    graph = cut["batch_dsl"]
+    for channel in ("coverage", "height"):
+        assert pins["r2.fracture"] in reachable(graph, pins["r3." + channel])
+    assert pins["r1.opacity"] not in reachable(graph, pins["r3.height"])
+    assert pins["r2.height"] not in reachable(graph, pins["r3.coverage"])
 
 
 def test_exclusion_and_filter():
