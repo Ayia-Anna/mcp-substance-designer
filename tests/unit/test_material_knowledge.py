@@ -24,6 +24,14 @@ from scripts.check_knowledge import impact, source
         ("拉丝金属高光没方向", "diagnostic.anisotropy"),
         ("墙面像发霉了", "diagnostic.mottling"),
         ("渲染颗粒", "diagnostic.grain"),
+        ("石材亮斑", "diagnostic.grain"),
+        ("白点太均匀", "diagnostic.grain"),
+        ("uniform speckles", "diagnostic.grain"),
+        ("表面白点跟着光源移动", "diagnostic.grain"),
+        ("specular glints", "diagnostic.grain"),
+        ("矿粒亮点", "technique.grain"),
+        ("颗粒疏密", "technique.grain"),
+        ("mineral flecks", "technique.grain"),
         ("rusty metal", "technique.oxidation"),
         ("掉漆钢板", "material.chipped_enamel"),
         ("绣花布料", "material.needlework"),
@@ -45,6 +53,21 @@ from scripts.check_knowledge import impact, source
         ("分辨率变化", "diagnostic.partition"),
         ("裂缝中间凸起", "diagnostic.fracture"),
         ("double groove", "diagnostic.fracture"),
+        ("裂口像刀切", "diagnostic.fracture"),
+        ("裂纹宽窄变化", "diagnostic.fracture"),
+        ("variable crack width", "diagnostic.fracture"),
+        ("主次裂纹", "technique.erosion"),
+        ("跨块主裂", "technique.erosion"),
+        ("块内短裂纹", "technique.erosion"),
+        ("单侧崩口", "technique.erosion"),
+        ("one-sided chipping", "technique.erosion"),
+        ("浅坑像噪点", "diagnostic.grain"),
+        ("只有颗粒没有起伏", "diagnostic.grain"),
+        ("自然浅坑", "technique.relief"),
+        ("shallow pits", "technique.relief"),
+        ("人字铺贴", "technique.cells"),
+        ("人字砖", "technique.cells"),
+        ("herringbone", "technique.cells"),
         ("border follows tear", "diagnostic.marking"),
         ("水痕悬空", "diagnostic.drip"),
         ("height banding", "diagnostic.range"),
@@ -54,6 +77,31 @@ from scripts.check_knowledge import impact, source
         ("外侧接触带", "outside_band"),
         ("凸点磨亮", "crest_polish"),
         ("贯穿开口", "through_cut"),
+        ("分块错纹", "island_shift"),
+        ("软边漏金属", "diagnostic.metal"),
+        ("soft mask overlap", "technique.mask"),
+        ("法线缩小后变平", "diagnostic.normal"),
+        ("图案缺块", "diagnostic.partition"),
+        ("预览有导出没有", "diagnostic.binding"),
+        ("水位漂移", "diagnostic.wet"),
+        ("砖缝太宽", "diagnostic.mortar"),
+        ("石块粘连", "diagnostic.mortar"),
+        ("砖边倒角", "technique.relief"),
+        ("不要崩边只想倒圆角", "technique.relief"),
+        ("砖边看起来像被啃过一样", "diagnostic.mortar"),
+        ("弧边放射纹", "technique.style_plane"),
+        ("砖块崩边", "technique.erosion"),
+        ("裂线没有切开", "diagnostic.fracture"),
+        ("分片断线", "technique.erosion"),
+        ("灰度混合变黑", "diagnostic.binding"),
+        ("粗糙度全黑", "diagnostic.binding"),
+        ("分片没有高差", "diagnostic.fracture"),
+        ("地上积水为什么变多了", "diagnostic.wet"),
+        ("height blend mask", "diagnostic.mortar"),
+        ("驱动分辨率", "technique.erosion"),
+        ("最小值混合", "technique.relief"),
+        ("旋转贴图", "technique.cells"),
+        ("填料淹没表面", "diagnostic.mortar"),
         ("抛光遮罩", "diagnostic.polish"),
         ("凸处发亮", "technique.rough"),
         ("粒径级配", "technique.cells"),
@@ -64,6 +112,11 @@ from scripts.check_knowledge import impact, source
         ("叶片叠压", "technique.registration"),
         ("坡度散布", "technique.reserve"),
         ("散布越界", "technique.reserve"),
+        ("成簇散布", "technique.reserve"),
+        ("草根位置限制", "technique.reserve"),
+        ("叶片被截断", "technique.reserve"),
+        ("root anchor", "technique.reserve"),
+        ("leaf overhang", "technique.reserve"),
         ("变形后错位", "technique.registration"),
         ("切面发圆", "technique.cliff"),
         ("分层粗糙度", "technique.rough"),
@@ -81,6 +134,38 @@ from scripts.check_knowledge import impact, source
 )
 def test_queries(query, expected):
     assert index().search(query)["results"][0]["id"] == expected
+
+
+def test_surface_diagnostics_reach_height_and_partition_guides():
+    kb = index()
+    assert {"technique.relief", "technique.detail_normal"} <= kb.edges["diagnostic.grain"]
+    assert {"technique.cells", "technique.erosion", "technique.relief"} <= kb.edges[
+        "diagnostic.fracture"
+    ]
+    assert "technique.seam" in kb.edges["technique.cells"]
+    for query, channel, expected in [
+        ("单侧崩边", "mask", "technique.erosion"),
+        ("浅凹痕", "height", "technique.relief"),
+        ("人字拼", "mask", "technique.cells"),
+    ]:
+        hits = kb.search(query, kind="technique", channel=channel)["results"]
+        assert hits[0]["id"] == expected
+
+
+def test_scatter_and_grain_guides_are_reachable_from_their_consumers():
+    kb = index()
+    assert {"assembly.field", "assembly.roots", "meadow_strokes"} <= kb.parents[
+        "technique.reserve"
+    ]
+    assert {"technique.coating", "technique.palette", "technique.rough"} <= kb.edges[
+        "technique.grain"
+    ]
+    for term, kind, expected in [
+        ("mineral specks", "technique", "technique.grain"),
+        ("颗粒闪烁", "diagnostic", "diagnostic.grain"),
+    ]:
+        result = kb.search(term, kind=kind, channel="basecolor")
+        assert result["results"][0]["id"] == expected
 
 
 def test_local_finishes_replace_only_their_declared_inputs():
@@ -413,6 +498,31 @@ def test_preflight_existing_outputs(tmp_path):
         }
     )
     assert any("already connected" in c for c in validate()["conflicts"])
+
+
+def test_local_normal_hint_after_resampling():
+    import numpy as np
+
+    from sd_mcp_server.vision.analyze import analyze_npy_array
+
+    def audit(rgb):
+        return hints.texture(analyze_npy_array(rgb, checks=["normal"]))
+
+    pixels = np.full((16, 32, 3), (0.5, 0.5, 1.0), dtype=np.float32)
+    pixels[7, :2] = [(0.1, 0.5, 0.8), (0.9, 0.5, 0.8)]
+    assert "knowledge" not in audit(pixels)
+    small = pixels.reshape(16, 16, 2, 3).mean(axis=2)
+    report = audit(small)
+    assert report["checks"]["normal"]["valid"]
+    assert report["checks"]["normal"]["min_length"] == pytest.approx(0.6)
+    assert report["knowledge"]["reasons"] == {
+        "diagnostic.normal": "local_length_deviation"
+    }
+    xyz = small * 2 - 1
+    fixed = xyz / np.linalg.norm(xyz, axis=-1, keepdims=True)
+    assert "knowledge" not in audit((fixed + 1) * 0.5)
+    skipped = {"valid": True, "skipped": True, "min_length": 0.1}
+    assert "knowledge" not in hints.texture({"checks": {"normal": skipped}})
 
 
 def test_conditional_diagnostics():

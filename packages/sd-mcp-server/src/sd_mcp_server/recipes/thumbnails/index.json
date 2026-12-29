@@ -160,5 +160,11 @@
     "sample_height": null,
     "fingerprint": "c2f1facc7a4c78d9a13cd9718329379feda30eeb2266ad65904471552dabff10",
     "sha256": "4aa5ec793b70f25899b62ae7310ec7259e72dfe0abc69e498ee899a80cc745e3"
+  },
+  "island_shift": {
+    "port": "grain",
+    "sample_height": null,
+    "fingerprint": "3051b11c5445407ff14c0ef0d4bfa613d78b3fdb2bb521f38c123ad8640abe86",
+    "sha256": "dbc9264c5f8d3eaf14dff50b4d39a2a73cfc4926081ab8f16995d0d0b2ef91b7"
   }
 }

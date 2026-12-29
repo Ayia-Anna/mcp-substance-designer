@@ -4045,6 +4045,106 @@
           {"from": "intact.unique_filter_output", "to": "retained.source"}
         ]
       }
+    },
+    {
+      "id": "island_shift",
+      "revision": 1,
+      "links": ["technique.cells", "technique.fibers", "technique.mask", "technique.warp"],
+      "title": "Per-Island Grain Shift",
+      "aliases": ["分块错纹", "逐块错纹", "分区纹理偏移"],
+      "category": "finishes",
+      "tags": ["island offset", "grain phase", "texture breakup"],
+      "difficulty": "intermediate",
+      "uses_library_nodes": true,
+      "description": "Translate a tileable linear grayscale grain field independently inside separated white islands. A narrow ramp around 0.5 defines the mask for grouping and blending. Black gaps retain the original field. This shifts texture coordinates without rotating the pattern or moving the boundary.",
+      "tunable_parameters": [
+        {
+          "node_ref": "offset",
+          "param": "intensity",
+          "role": "Vector Warp intensity in Designer units. Zero leaves the texture in place.",
+          "suggested_range": [0.0, 0.85]
+        },
+        {
+          "node_ref": "apply",
+          "param": "opacitymult",
+          "role": "Blend shifted grain into the original within the region mask.",
+          "suggested_range": [0.0, 1.0]
+        }
+      ],
+      "inputs": {
+        "mask": {"pin": "regions.input1", "replace": "pads"},
+        "grain": {"pin": "original.input1", "replace": "strands"}
+      },
+      "outputs": {
+        "grain": "apply.unique_filter_output",
+        "mask": "regions.unique_filter_output"
+      },
+      "recommended_wiring": {
+        "grain_out": "apply.unique_filter_output -> resampled detail with original background (linear 0..1)",
+        "mask_out": "regions.unique_filter_output -> fixed region coverage after thresholding (linear 0..1)"
+      },
+      "batch_dsl": {
+        "auto_layout": true,
+        "undo_label": "Recipe: Per-Island Grain Shift",
+        "frame": {
+          "title": "Per-Island Grain Shift",
+          "description": "Translate a tileable linear grayscale grain field independently inside separated white islands. A narrow ramp around 0.5 defines the mask for grouping and blending. Black gaps retain the original field. This shifts texture coordinates without rotating the pattern or moving the boundary.",
+          "color": [0.21, 0.36, 0.39, 0.4]
+        },
+        "nodes": [
+          {
+            "ref": "pads",
+            "type": "library://builtin/pattern_tile_generator.sbs#tile_generator",
+            "params": {"x_amount": 6, "y_amount": 5, "pattern": 3, "size_mode": 1, "pattern_size": [0.83, 0.76], "blending_mode": 2, "position_offset": 0.5}
+          },
+          {
+            "ref": "regions",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.48, "levelinhigh": 0.52}
+          },
+          {
+            "ref": "islands",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill",
+            "params": {"profile": 100}
+          },
+          {
+            "ref": "vectors",
+            "type": "library://builtin/flood_fill_2.sbs#flood_fill_to_random_color",
+            "params": {}
+          },
+          {
+            "ref": "strands",
+            "type": "library://builtin/noise_anisotropic_noise_v2.sbs#anisotropic_noise_v2",
+            "params": {"X_Amount": 61, "Y_Amount": 9}
+          },
+          {
+            "ref": "original",
+            "type": "sbs::compositing::levels",
+            "params": {"leveloutlow": 0.0, "levelouthigh": 1.0, "levelinlow": 0.0, "levelinhigh": 1.0}
+          },
+          {
+            "ref": "offset",
+            "type": "library://builtin/vector_warp.sbs#vector_warp_grayscale",
+            "params": {"intensity": 0.27, "vector_format": 1}
+          },
+          {
+            "ref": "apply",
+            "type": "sbs::compositing::blend",
+            "params": {"blendingmode": 0, "opacitymult": 1.0}
+          }
+        ],
+        "connections": [
+          {"from": "pads.output", "to": "regions.input1"},
+          {"from": "regions.unique_filter_output", "to": "islands.mask"},
+          {"from": "islands.output", "to": "vectors.input"},
+          {"from": "strands.output", "to": "original.input1"},
+          {"from": "original.unique_filter_output", "to": "offset.input"},
+          {"from": "vectors.output", "to": "offset.vector_map"},
+          {"from": "original.unique_filter_output", "to": "apply.destination"},
+          {"from": "offset.output", "to": "apply.source"},
+          {"from": "regions.unique_filter_output", "to": "apply.opacity"}
+        ]
+      }
     }
   ]
 }

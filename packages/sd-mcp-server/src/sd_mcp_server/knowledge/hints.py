@@ -25,8 +25,17 @@ def texture(report):
     seam = checks.get("tiling", {})
     if not seam.get("skipped") and seam.get("likely_seamless") is False:
         signals["seam"] = "border_jump"
-    if checks.get("normal", {}).get("valid") is False:
+    normal = checks.get("normal", {})
+    if normal.get("valid") is False:
         signals["normal"] = "invalid_vector"
+    elif (
+        normal.get("valid") is True
+        and not normal.get("skipped")
+        and (normal.get("min_length", 1) < 0.9 or normal.get("max_length", 1) > 1.1)
+    ):
+        # A few opposing slopes can cancel during filtering without failing
+        # the aggregate test. Flag the extrema without changing its verdict.
+        signals["normal"] = "local_length_deviation"
     return attach(report, signals)
 
 

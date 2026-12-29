@@ -188,6 +188,49 @@ def test_native_coverage_and_independent_tint(tmp_path):
 
 
 @pytest.mark.skipif(not os.getenv("SD_MCP_TEST_DESIGNER_DIR"), reason="Designer CLI fixture not configured")
+def test_island_shift_keeps_external_grain_in_gaps(tmp_path):
+    import numpy as np
+    from sd_mcp_server.recipes.compose import compose_recipes
+
+    designer = Path(os.environ["SD_MCP_TEST_DESIGNER_DIR"])
+    graphs = []
+    for name, controls in [
+        ("still", {"offset.intensity": 0.0}),
+        ("half", {"apply.opacitymult": 0.5}),
+        ("full", {}),
+        ("nearby", {"offset.intensity": 0.28}),
+        ("far", {"offset.intensity": 0.85}),
+    ]:
+        result = compose_recipes([
+            "seated_caps", "grain_deflection",
+            {"recipe_id": "island_shift", "overrides": controls},
+        ])
+        assert result["links"] == {"r3.mask": "r1.mask", "r3.grain": "r2.grain"}
+        pins = result["outputs"]
+        outputs = {"shifted": pins["r3.grain"]}
+        if name == "full":
+            outputs.update(source=pins["r2.grain"], region=pins["r1.mask"], mask=pins["r3.mask"])
+        graphs.append(dict(id=name, batch_dsl=result["batch_dsl"], outputs=outputs))
+    _package(graphs, designer / "resources/packages", tmp_path / "atlas.sbs")
+    sat = SATBackend(allowed_roots=[tmp_path], sat_dir=designer)
+    cooked = sat.cook_sbs_to_sbsar(sbs_path="atlas.sbs", output_dir=".")
+    sat.render_sbsar_variants(sbsar_path=cooked["output_sbsar"], output_dir=".", output_size_log2=9)
+
+    def read(name):
+        with Image.open(tmp_path / "default" / f"atlas_{name}.png") as image:
+            return np.asarray(image, dtype=float) / (65535 if image.mode.startswith("I") else 255)
+
+    source, mask, shifted = map(read, ("full_source", "full_mask", "full_shifted"))
+    np.testing.assert_allclose(mask, np.clip((read("full_region") - 0.48) / 0.04, 0, 1), atol=0.006)
+    assert np.any(mask == 0) and np.any(mask == 1)
+    np.testing.assert_allclose(read("still_shifted"), source, atol=0.005)
+    np.testing.assert_allclose(read("half_shifted"), (source + shifted) / 2, atol=0.005)
+    for other in (source, read("nearby_shifted"), read("far_shifted")):
+        np.testing.assert_allclose(shifted[mask == 0], other[mask == 0], atol=0.005)
+        assert np.abs(shifted - other)[mask == 1].mean() > 0.001
+
+
+@pytest.mark.skipif(not os.getenv("SD_MCP_TEST_DESIGNER_DIR"), reason="Designer CLI fixture not configured")
 def test_local_finish_weights_on_external_fields(tmp_path):
     import numpy as np
     from sd_mcp_server.recipes.compose import compose_recipes

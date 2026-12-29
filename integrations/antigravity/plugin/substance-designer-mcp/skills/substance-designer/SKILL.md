@@ -3,7 +3,7 @@ name: substance-designer
 description: Build, inspect, organize, and QA procedural PBR material graphs in Adobe Substance 3D Designer via MCP.
 ---
 
-<!-- Generated from knowledge/ (digest: d35e625e0c20) by scripts/sync_knowledge.py. Do not edit directly. -->
+<!-- Generated from knowledge/ (digest: 373335f25000) by scripts/sync_knowledge.py. Do not edit directly. -->
 
 # Substance Designer PBR Procedural Material Best Practices
 
