@@ -361,6 +361,67 @@ def _check_pbr_range(arr: np.ndarray, channel_names: list[str]) -> dict[str, Any
     return {"channel_kind": "color", "mean_luminance": round(mean_l, 4), "hints": hints}
 
 
+def _largest_square(mask: np.ndarray, tiled: bool) -> dict[str, Any]:
+    """Locate a broad patch without first requiring intact banks on either side."""
+    count = int(np.count_nonzero(mask))
+    result = {"active_pixels": count}
+    if not count:
+        return {**result, "state": "empty"}
+    if count == mask.size:
+        # There is no observed surrounding surface from which to infer a width.
+        return {**result, "state": "full"}
+
+    # Each True marks the upper left corner of a filled square of side n.
+    # Four such squares displaced by s <= n cover a square of side n+s.
+    # Double until the first miss, then refine with successively smaller steps.
+    side = step = 1
+    limit = min(mask.shape)
+    origins = mask
+    while step:
+        if side + step <= limit:
+            if tiled:
+                rows = origins & np.roll(origins, -step, axis=1)
+                larger = rows & np.roll(rows, -step, axis=0)
+            else:
+                rows = origins[:, :-step] & origins[:, step:]
+                larger = rows[:-step] & rows[step:]
+            if larger.any():
+                origins = larger
+                side += step
+                if side == 2 * step:
+                    step *= 2
+                    continue
+        step //= 2
+
+    y, x = map(int, np.unravel_index(origins.argmax(), origins.shape))
+    h, w = mask.shape
+    return {
+        **result,
+        "state": "partial",
+        "square_px": side,
+        "origin_xy": [x, y],
+        "tied_origins": int(np.count_nonzero(origins)),
+        "mask_touches_border": bool(
+            mask[0].any() or mask[-1].any() or mask[:, 0].any() or mask[:, -1].any()
+        ),
+        "square_wraps": x + side > w or y + side > h,
+    }
+
+
+def _check_opening(arr: np.ndarray, tiled: bool) -> dict[str, Any]:
+    """Screen a white-open scalar mask. No material-specific pass/fail cutoff."""
+    if arr.shape[2] != 1 or not np.isfinite(arr).all() or arr.min() < 0 or arr.max() > 1:
+        return {"skipped": True, "reason": "Use a finite single-channel opening mask in [0,1]."}
+    return {
+        "tiled": tiled,
+        "metric": "largest filled axis-aligned square, not physical crack width",
+        "levels": [
+            {"above": level, **_largest_square(arr[:, :, 0] > level, tiled)}
+            for level in (0.25, 0.5, 0.75)
+        ],
+    }
+
+
 def analyze_npy_array(
     arr: np.ndarray,
     *,
@@ -401,6 +462,8 @@ def analyze_npy_array(
             report["checks"]["normal"] = _check_normal(norm, is_float, non_finite)
         elif check == "pbr_range":
             report["checks"]["pbr_range"] = _check_pbr_range(norm, names)
+        elif check in ("opening", "opening_tiled"):
+            report["checks"][check] = _check_opening(norm, check == "opening_tiled")
 
     return report
 

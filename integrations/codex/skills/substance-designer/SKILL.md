@@ -3,7 +3,7 @@ name: substance-designer
 description: Build, inspect, organize, and QA procedural PBR material graphs in Adobe Substance 3D Designer via MCP.
 ---
 
-<!-- Generated from knowledge/ (digest: 373335f25000) by scripts/sync_knowledge.py. Do not edit directly. -->
+<!-- Generated from knowledge/ (digest: 9a742272f404) by scripts/sync_knowledge.py. Do not edit directly. -->
 
 # Substance Designer PBR Procedural Material Best Practices
 
@@ -57,6 +57,7 @@ Instead of authoring boilerplate node chains from scratch, query the built-in re
 ## Recipe workflow
 
 - Start with `sd_search_knowledge` for material families, effects, techniques or symptoms. Read selected IDs with `sd_get_material_guide`. Optional effects are alternatives. Respect exclusions and avoid adding unspecified layers.
+- For surface cracks, read `technique.fracture`, `diagnostic.fracture` and `diagnostic.opening` together before building. Check both banks on the final height and scan the actual opening mask with `sd_analyze_texture` (`opening`, or `opening_tiled` for two periodic axes). Compare the widest locations and typical sections with the reference at matched scale.
 - Search accepts English and Chinese descriptions. Check `retrieval.mode` for hybrid or keyword matching. Use `mode="keyword"` for literal lookup. A similarity score helps find candidates. Confirm channels, pins and dependencies before authoring.
 - `sd_plan_material` accepts a material or assembly ID, recipe overrides by alias, optional output node IDs and required channel names. Review unsupported and unbound channels. Preflight via `sd_apply_recipe` with the same ID as recipe_id, options, graph_id, expected_revision and dry_run=true. Pass output_nodes from the PBR template, including AO. Use detail="full" and sd_build_graph_batch only for custom DSL. Check conflicts, unverified items and output bindings before any authorized write. Only the live graph and comparative renders can verify appearance.
 - Follow knowledge hints on preflight, texture analysis and LookDev results. Request advanced checks only for intended effects. Missing measurements are unknown. Use `sd_plan_material_review` for a live graph and `sd_plan_material` for offline assembly.

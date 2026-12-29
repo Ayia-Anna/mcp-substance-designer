@@ -292,13 +292,17 @@ def register_vision_tools(
     @mcp.tool()
     def sd_analyze_texture(
         node_id: str,
-        checks: list[Literal["histogram", "tiling", "normal", "pbr_range"]],
+        checks: list[Literal["histogram", "tiling", "normal", "pbr_range", "opening", "opening_tiled"]],
         graph_id: Optional[str] = None,
         output_pin: Optional[str] = None,
         max_compute_size: int = 2048,
         instance_id: Optional[str] = None,
     ) -> CallToolResult:
-        """Run full-precision quantitative texture QA (histogram, tiling seam, normal validity, PBR range) via NPY v1.0 handoff.
+        """Run full-precision texture QA (histogram, tiling seam, normal validity, PBR range) via NPY v1.0 handoff.
+
+        Use opening on a linear single-channel mask (white opens), or opening_tiled
+        for periodic edges on both axes. Inspect the broadest filled squares at three
+        thresholds. Do not use a height, partition guide or shaded image for this check.
 
         Never silently downgrades to display PNG. Rejects unsupported pixel formats with UNSUPPORTED_CAPABILITY
         and cleans up temporary NPY files immediately after analysis.

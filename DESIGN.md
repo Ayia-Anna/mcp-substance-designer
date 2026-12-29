@@ -609,7 +609,7 @@ AI 仅靠看图有时难以察觉细微的数值问题（例如高度图动态�
 | `sd_preview_node` | 按第 6.5 节求值指定引脚，返回多模态图片与基础统计 | `node_id: str`, `output_pin?: str`, `preview_size?: int = 512`, `include_stats?: bool = True` | `ImageContent (PNG)` + `TextContent (统计摘要)` | Plugin `SDTexture.save()` + Server Pillow/NumPy |
 | `sd_preview_contact_sheet` | 将多张通道（如 BaseColor/Normal/Roughness/Height）拼成 2x2 带标签联系表一次返回 | `node_ids: list[str]`, `tile_size?: int = 384` | 单张 `ImageContent` 拼图（极大节省多模态成本） | Plugin 导出 + Server Pillow 拼图 |
 | `sd_capture_viewport` | 截取 Designer 的 3D 视口、2D 视口或节点图窗口 | `target: "3d_view" \| "2d_view" \| "graph_view" \| "main_window"`, `max_width?: int = 1024` | `ImageContent (PNG)` | Qt `getQtForPythonUIMgr()` + `grab()` |
-| `sd_analyze_texture` | 对节点输出执行深度定量质检（直方图、裁剪率、四方连续接缝分、法线合法性） | `node_id: str`, `output_pin?`, `checks: list["histogram" \| "tiling" \| "normal" \| "pbr_range"]` | 数据来源、精度、结构化质检报告与改进建议 | Plugin 导出 + Server NumPy 分析 |
+| `sd_analyze_texture` | 检查直方图、裁剪率、接缝、法线和单通道开口遮罩。双轴平铺的开口检查使用 `opening_tiled` | `node_id: str`, `output_pin?`, `checks: list["histogram" \| "tiling" \| "normal" \| "pbr_range" \| "opening" \| "opening_tiled"]` | 数据来源、精度、结构化质检报告与改进建议 | Plugin 导出 + Server NumPy 分析 |
 
 #### 域 8：导出与发布 (Export & Publish)
 | 工具名 | 说明 | 核心参数 | 返回内容 | 底层 `sd` API |

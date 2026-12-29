@@ -25,6 +25,8 @@ def texture(report):
     seam = checks.get("tiling", {})
     if not seam.get("skipped") and seam.get("likely_seamless") is False:
         signals["seam"] = "border_jump"
+    if any(name in checks and not checks[name].get("skipped") for name in ("opening", "opening_tiled")):
+        signals["opening"] = "inspect_opening_mask"
     normal = checks.get("normal", {})
     if normal.get("valid") is False:
         signals["normal"] = "invalid_vector"
@@ -86,6 +88,15 @@ def composition(report, recipe, isolated):
         signals["binding"] = "independent:" + ",".join(isolated)
     if sum(k.endswith(".roughness") for k in recipe["outputs"]) > 1:
         signals["binding"] = "multiple_roughness_sources"
+    for target, source in recipe.get("links", {}).items():
+        alias, role = target.split(".", 1)
+        if parts.get(alias) == "through_cut" and role == "fracture":
+            # A valid role match can still be a partition guide or a shallow scratch.
+            signals["opening"] = "verify_fracture_source"
+            report.setdefault("warnings", []).append(
+                f"Check {source} -> {target}. Use the visible opening for through cuts. "
+                "Keep partition guides and scratches separate unless the entire line should cut."
+            )
     if signals:
         attach(report, signals)
     elif parts:

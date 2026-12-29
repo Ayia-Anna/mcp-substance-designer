@@ -52,6 +52,17 @@ from scripts.check_knowledge import impact, source
         ("砖缝没有水泥感", "diagnostic.mortar"),
         ("分辨率变化", "diagnostic.partition"),
         ("裂缝中间凸起", "diagnostic.fracture"),
+        ("裂纹", "technique.fracture"),
+        ("natural cracks", "technique.fracture"),
+        ("闭合裂缝", "technique.fracture"),
+        ("分片线变沟", "diagnostic.fracture"),
+        ("裂纹左右等高", "diagnostic.fracture"),
+        ("只有个别裂段有错台", "diagnostic.fracture"),
+        ("裂缝变成大洞", "diagnostic.opening"),
+        ("crack too wide", "diagnostic.opening"),
+        ("裂缝宽度验收", "diagnostic.opening"),
+        ("内裂纹", "buried_fractures"),
+        ("不要裂纹，只做局部崩角", "technique.erosion"),
         ("double groove", "diagnostic.fracture"),
         ("裂口像刀切", "diagnostic.fracture"),
         ("裂纹宽窄变化", "diagnostic.fracture"),
@@ -150,6 +161,30 @@ def test_surface_diagnostics_reach_height_and_partition_guides():
     ]:
         hits = kb.search(query, kind="technique", channel=channel)["results"]
         assert hits[0]["id"] == expected
+
+
+@pytest.mark.parametrize("source_id", [
+    "island_splits", "banded_stock", "buried_fractures", "advancing_front",
+])
+def test_fracture_role_match_needs_review_only_when_bound(source_id):
+    kb = index()
+    assert "technique.fracture" in kb.edges[source_id] & kb.edges["through_cut"]
+    assert {"diagnostic.opening", "technique.fracture"} <= kb.edges["diagnostic.fracture"]
+    parts = [{"recipe_id": source_id, "alias": "field"}, {"recipe_id": "through_cut", "alias": "cut"}]
+    link = {"cut.fracture": "field.fracture"}
+    for auto, links in ((True, {}), (False, link)):
+        recipe = compose_recipes(parts, links, auto)
+        info = hints.composition({}, recipe, [])
+        assert "field.fracture -> cut.fracture" in info["warnings"][0]
+        assert info["knowledge"]["reasons"]["diagnostic.opening"] == "verify_fracture_source"
+        for role in ("coverage", "height"):
+            assert recipe["outputs"]["field.fracture"] in reachable(
+                recipe["batch_dsl"], recipe["outputs"]["cut." + role]
+            )
+    separate = compose_recipes(parts, auto_wire=False)
+    info = hints.composition({}, separate, ["field", "cut"])
+    assert info["knowledge"]["ids"] == ["diagnostic.binding"]
+    assert not info.get("warnings")
 
 
 def test_scatter_and_grain_guides_are_reachable_from_their_consumers():

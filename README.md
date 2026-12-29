@@ -102,6 +102,8 @@ Optional views include `cylinder` for wraps, `soft` for diffuse fill, `rim` for 
 
 Each tile identifies its lighting source. Missing channels are labeled. The server pins the instance and graph revision, shares display maps across tiles and checks for possible seams on those maps when tiling is requested. The sheet is 8-bit RGBA. For full-precision checks use `sd_analyze_texture` on individual source nodes with `tiling`, `normal`, `histogram` or `pbr_range`. Warnings are review hints, especially on intentionally flat or non-tiling materials.
 
+For a single-channel opening mask (white opens), `sd_analyze_texture` accepts `opening` or `opening_tiled` for two periodic axes. Each reports the area above three thresholds and locates a largest filled square in texels. Use the coordinates for inspection. The square size depends on orientation and does not measure physical width.
+
 The following benchmark covers the original six views only. On Designer 15.1.3 each run used the same six-channel brick graph, explicit instance and exposure 1.25. Text counts cover compact tool name/arguments and one text response per call (`o200k_base`). PNG sizes exclude base64. Estimated totals add image inputs using [OpenAI high-detail rules](https://developers.openai.com/api/docs/guides/images-vision/), excluding tool definitions, reasoning and client overhead.
 
 | Six separate calls → one review | Text tokens | PNG bytes | GPT-5.4 estimated total | GPT-4.1 estimated total | Seconds |

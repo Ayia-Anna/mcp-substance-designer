@@ -4,7 +4,7 @@
   "format": 1,
   "model_sha256": "ae8a84b4f37c0e9deefed77bcf32b15ef0215b71715fe156fa19d98433c65676",
   "rows": {
-    "advancing_front": "7754343c9add2b292093bbad1a77ed346e70257d9a101319d02ede70a4b99485",
+    "advancing_front": "eedbc446db56295e1ea9ebd3fa38fb1e9b0d5a08feea7e96ce211c65546c021d",
     "assembly.band_coat": "dfb49a68bd0a756b42d2dab88bf8038c4b6b24b4f943422cbee68695fd3e32a7",
     "assembly.ember": "d7b10464b812e8312fcbb88319924c9750b5757e6a31a589db51a6ae7a509ead",
     "assembly.field": "b12d246f0ce74e6371b6f1a21d5496581385ce2cd07548f8e13549f5816be3af",
@@ -21,12 +21,12 @@
     "assembly.thread_fill": "231125bdde0d002b40e2a81deee53ff01241a7d7201d19eae828908c66776a7d",
     "assembly.tooled": "457c4d58bc5e3fc19e985744aebd83f86a32f2af95c876fdb8566195b6b829e1",
     "assembly.wash": "b47afd852aad6993b1abdf6b713e220328ff7eeb7492fee7451cccebb2b668be",
-    "banded_stock": "9bd9c8dbf519053f3ffa7a88c4992f9071bdc5f8f3169fd9f5384e5c3ed7b31c",
+    "banded_stock": "70f553222586b5774060434859618974c298ae83972ffd98b3038b74efc891e4",
     "bent_ribbons": "de3b2abaaf747af70f580db3b15b13d7f472525e15952c760047472efc91db76",
     "branching_ridges": "435d04198cb74c412583a0cfa2c6184b093bc533caf3ad18ff1112a6e076428f",
     "broken_contour": "8951c567bf9fb412838361bae061b9027b6006f3b710695a56d6f1541a2b5f90",
     "broken_wash": "2b176d0d986194ca3922979b7c2e5285d4a9d213a5c18b63240f531586e9a6a8",
-    "buried_fractures": "7b37fe5d765db6b56b7d88fd68e47460edfff6c2ff7983108263a2b5dcd66517",
+    "buried_fractures": "4b21655cb0a872524a0009da6a96c781d345cd0bf8d9d18be06e8ed7e016c35c",
     "creased_film": "332762b1aaee47f9f739ede617dfc2543c345857c1af3aac28bb6ccf73865a7c",
     "crest_polish": "0d89a3761197e0fae5dc807f2943bdf487ead44182253bed260e3b05bd322a79",
     "cupped_lobes": "21c7111bf5f2f3051499f74b9cac6a1997678408d969d4042990d60bc5d3d49e",
@@ -35,7 +35,7 @@
     "diagnostic.contact": "956df7ff6d3665487a05b449e3db37477f6e5e40bab56d258908ddd3daac9d6f",
     "diagnostic.drip": "1f3ce5e1bd9d055f85278aa24b01ec3024cbedd7311cf72b9bb374b4574f08e2",
     "diagnostic.emission": "2169f0332a0f946dd509ea27849b8eece38b491643747c25cacaa66a0417517c",
-    "diagnostic.fracture": "58299e7a2eaf5b3ab33440b4210811e93f6effa2a8b639010742111d03587345",
+    "diagnostic.fracture": "5713eb26c25c8a07de6f4e2c289ba16c1b4ea88133b31ca0a386a1ae6481bdce",
     "diagnostic.grain": "c6f568e2a8e7f28248224f1d87ac66b465ac3de786aa2ec60eb3be2bccaf4f26",
     "diagnostic.marking": "e322511209b7b11cca12fa77964741c71e316dcd8342de96f342acc343c87744",
     "diagnostic.metal": "3f7965213960673c026ce1f5800c48fb29f002a30fd4eccb01ac83285e5a9956",
@@ -43,6 +43,7 @@
     "diagnostic.mottling": "91626bef109dbd38bcb56ec8df50635bbd3eb0010a6d8b4c9f501e2d49d4deb4",
     "diagnostic.nap": "95aea0810d89a47469813a3f42a1a4b081626f64950efbdea24275c537b7c1d6",
     "diagnostic.normal": "598fc3dbbc974b425bd79ea9b9797ac2b6a2a46a94e9c53df42db30dc0e1cfec",
+    "diagnostic.opening": "3791391db9affd2a8f379a726d54475e6c1366078b5ca39178544a2f0e1706ec",
     "diagnostic.partition": "ef3d8d136aa41c732b589ea2df21ff54792b6859f39bd16cc8abda8ac5a5309e",
     "diagnostic.polish": "101aa08431ea52b4de25557587dca969abbb6516f1416178acb2ac00fe86392f",
     "diagnostic.range": "015f7c87faf2e6ec4df9851ea02de2377188cbbf00f094b2ff6d3ed2f412cd87",
@@ -55,7 +56,7 @@
     "immersion_boundary": "0691b0391415c99e5263c44cf2ad48b65b5f5f1b5fce600e61da1f99f2cdf940",
     "interrupted_trim": "06dc108aad8ad0c13bd175f476e9d6ea42e3a55c18a8da4d58050c2646f48284",
     "island_shift": "c808d50ed5a6e9adff5647de1df7e9ac9dda78110fb8ede30bf9cda2434e3ea9",
-    "island_splits": "3f26e1aa786ad314cb7b3dacb77e2ca68cb33d4bb51b016459b07cde1a029334",
+    "island_splits": "c22e3d0f3c35648764d572a018cf6c31df7d7019bcb5cacba3575ea13436f9d7",
     "loop_pile_relief": "64e865766405e23beb41879e2e2b5c7c45d34a8eba8d82efc407b27445958d45",
     "material.burnt_wood": "b806b653b4591c86583ad328b382dbfcfc0276636475729667fc429d17264384",
     "material.chipped_enamel": "ae214ce0f5dea28408131a9b9f505aa51cf7c06261b753d89a2ba9e76be2a966",
@@ -101,6 +102,7 @@
     "technique.erosion": "4a4050cc7d3837f9f528522a929c1c742582137f82aaa758cbc6815275ff2b1a",
     "technique.fibers": "c0f817e228234b44bb08a72b9877d7c9d57cce7dcbe1e71823306f3683ea900e",
     "technique.fold": "b0e56a2a83bc4f0bfdb91998963e71419f6333ac9c464cc132ac6a5765b63efe",
+    "technique.fracture": "83e7a183e2d259b88dd58958222edf573abe7f54a970f7512c0a5520318bd390",
     "technique.fringe": "197e3db9a6716a31a7f67966ae552b4a5f76fdd6251ffbbdc46342fe9c28e7a7",
     "technique.glaze": "db5667b6324feb8da04f7e91d39e75215e427c80d2667fc7f2c8a551eea74055",
     "technique.grain": "2d4c0e8e486886437cb41b13858b6efa53c32a6d29813df0d7ec5411a96bd2b9",
@@ -126,11 +128,11 @@
     "technique.style_plane": "084c85334aa9afa2fae59e01e2ad2215c1933446d6bb2dd19a97942d3aa2b9a9",
     "technique.warp": "e928de3cb9da6f335cac919b8dcd6f207a89b73b22f4251115ec4fb1fc689032",
     "technique.wet": "27a3365bad971711b902e1c88617efcedc3b8acc327e55fa29daf7507cebac9e",
-    "through_cut": "c8e1843ab0f5f510dade28b416fcaa40fe0af99c5faa159242ddfd6420693d23"
+    "through_cut": "feda35747e3d7b81f50015874165e51fe52332ee4db85bc59dcffb5b94c572df"
   },
   "sources": {
-    "materials.json": "2d81f9a3c558d16076362d14e7f38cde425efcd5f79f1725fadf9f66913c5384",
-    "recipes.json": "fa64cdc56ae9ff77aee6b1901d52d87c646583e3d7346282a938ed00d2fc0eb3"
+    "materials.json": "7c122833045f5ae680ae86a1c11941c8061b90acb054f09669afddcce8af144a",
+    "recipes.json": "9839989a9ee62c471c47ad46d0887a14ff9749c3bd811d2b0c3626e239e44fef"
   },
-  "vectors_sha256": "37fff50efd42c27ffd3906715a9dd75b9443ce44d89ae7c3279efef8937ef623"
+  "vectors_sha256": "15224b63d664c3e5110cf84425557f6d24b9ce22cbdefaab2e1c1476e916b5e1"
 }
